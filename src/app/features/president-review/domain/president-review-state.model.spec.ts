@@ -64,6 +64,30 @@ describe('PresidentReviewDraftState', () => {
     expect(invalid.selectedSignatureRevision).toBeNull();
   });
 
+  it('round-trips pen colors without changing legacy strokes', () => {
+    const points = [{ x: 0.1, y: 0.2, pressure: 0.5 }];
+    const state = normalizePresidentReviewDraftState({
+      schemaVersion: 1,
+      explanationInkDocument: { schemaVersion: 1, pages: [{
+        id: 'explanation-page-1',
+        strokes: [
+          { id: 'new-red', tool: 'pen', color: 'red', points },
+          { id: 'old-pen', tool: 'pen', points },
+        ],
+      }] },
+      pdfInkDocuments: [{ documentKey: 'a', strokes: [
+        { id: 'blue', pageNumber: 1, tool: 'pen', color: 'blue', points },
+        { id: 'black', pageNumber: 1, tool: 'pen', color: 'black', points },
+        { id: 'legacy', pageNumber: 1, tool: 'pen', points },
+      ] }],
+    });
+    expect(state.explanationInkDocument.pages[0].strokes[0].color).toBe('red');
+    expect(state.explanationInkDocument.pages[0].strokes[1].color).toBeUndefined();
+    expect(state.pdfInkDocuments[0].strokes.map(stroke => stroke.color))
+      .toEqual(['blue', 'black', undefined]);
+    expect(normalizePresidentReviewDraftState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+  });
+
   it('preserves valid strokes and discards malformed ink safely', () => {
     const state = normalizePresidentReviewDraftState({
       schemaVersion: 1,

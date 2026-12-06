@@ -94,7 +94,12 @@ public final class PdfBoxPresidentPdfRenderer implements PresidentPdfRenderer {
                     state.setBlendMode(BlendMode.MULTIPLY);
                     canvas.setGraphicsStateParameters(state);
                 } else {
-                    canvas.setStrokingColor(24f / 255f, 54f / 255f, 48f / 255f);
+                    switch (stroke.color() == null ? "legacy" : stroke.color()) {
+                        case "black" -> canvas.setStrokingColor(17f / 255f, 17f / 255f, 17f / 255f);
+                        case "blue" -> canvas.setStrokingColor(37f / 255f, 99f / 255f, 235f / 255f);
+                        case "red" -> canvas.setStrokingColor(220f / 255f, 38f / 255f, 38f / 255f);
+                        default -> canvas.setStrokingColor(24f / 255f, 54f / 255f, 48f / 255f);
+                    }
                     canvas.setLineWidth(Math.max(1.5f, scale * 0.0028f));
                 }
                 List<PresidentInkReview.Point> points = stroke.points();

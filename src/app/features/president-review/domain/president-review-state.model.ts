@@ -2,6 +2,7 @@ import {
   InkPoint,
   InkStroke,
   PdfInkTool,
+  isPenInkColor,
 } from '../../../shared/annotation/domain/ink.model';
 
 import {
@@ -185,6 +186,9 @@ function normalizeInkSurfaceStroke(
   return {
     id: value['id'],
     tool: value['tool'],
+    ...(value['tool'] === 'pen' && isPenInkColor(value['color'])
+      ? { color: value['color'] }
+      : {}),
     points: points as InkPoint[],
   };
 }

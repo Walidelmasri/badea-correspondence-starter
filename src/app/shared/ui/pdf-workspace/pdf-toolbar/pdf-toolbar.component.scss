@@ -287,6 +287,27 @@
     var(--color-primary-100);
 }
 
+/* Pen colors: shown only when President Review explicitly enables them. */
+.pdf-toolbar__pen-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-start: 0.25rem;
+}
+
+.pdf-toolbar__pen-color {
+  width: 1.5rem;
+  height: 1.5rem;
+  min-width: 1.5rem !important;
+  border: 2px solid var(--color-surface) !important;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.pdf-toolbar__pen-color--active {
+  box-shadow: 0 0 0 2px var(--color-primary-600);
+}
+
 /* More */
 
 .pdf-toolbar__more {
@@ -633,6 +654,7 @@
 
     justify-self: end;
     justify-content: flex-end;
+    flex-wrap: wrap;
 
     padding-block-start: 0;
 

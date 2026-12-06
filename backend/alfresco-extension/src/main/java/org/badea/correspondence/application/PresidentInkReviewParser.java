@@ -77,7 +77,8 @@ public final class PresidentInkReviewParser {
                 coordinate(point, "pressure");
                 path.add(new PresidentInkReview.Point(x, y));
             }
-            parsed.add(new PresidentInkReview.Stroke(page, tool, path));
+            String color = item.has("color") ? item.getString("color") : null;
+            parsed.add(new PresidentInkReview.Stroke(page, tool, path, color));
         }
         return List.copyOf(parsed);
     }

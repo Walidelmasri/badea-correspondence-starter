@@ -37,6 +37,7 @@ import {
 import {
   InkStroke,
   PdfInkTool,
+  PenInkColor,
 } from '../../annotation/domain/ink.model';
 import { PdfInkOverlayDirective } from '../../annotation/pdf/pdf-ink-overlay.directive';
 
@@ -107,6 +108,9 @@ export class PdfWorkspaceComponent implements OnDestroy {
    */
   readonly documentKey =
     input.required<string>();
+
+  readonly allowPenColors = input(false);
+  readonly penColor = signal<PenInkColor>('black');
 
   readonly page =
     signal(1);
@@ -436,6 +440,13 @@ export class PdfWorkspaceComponent implements OnDestroy {
   /*
    * Annotation tools
    */
+
+  selectPenColor(color: PenInkColor): void {
+    this.penColor.set(color);
+    if (this.activeTool() !== 'draw') {
+      this.selectTool('draw');
+    }
+  }
 
   selectTool(
     tool: PdfEditorTool,

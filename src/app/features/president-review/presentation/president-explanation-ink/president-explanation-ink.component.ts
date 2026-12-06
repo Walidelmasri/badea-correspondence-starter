@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 
 import { TranslationService } from '../../../../core/i18n/translation.service';
+import { PenInkColor, PEN_INK_COLOR_HEX } from '../../../../shared/annotation/domain/ink.model';
 
 import {
   InkSurfaceTool,
@@ -57,6 +58,15 @@ export class PresidentExplanationInkComponent {
 
   readonly tool =
     signal<ExplanationInkTool>('pen');
+
+  readonly penColor = signal<PenInkColor>('black');
+  readonly penColors = ['black', 'blue', 'red'] as const;
+  readonly penColorHex = PEN_INK_COLOR_HEX;
+  readonly penColorLabels = {
+    black: { en: 'Black', ar: 'أسود' },
+    blue: { en: 'Blue', ar: 'أزرق' },
+    red: { en: 'Red', ar: 'أحمر' },
+  } as const;
 
   private readonly inkSurface =
     viewChild(InkSurfaceComponent);
@@ -119,6 +129,11 @@ export class PresidentExplanationInkComponent {
     tool: ExplanationInkTool,
   ): void {
     this.tool.set(tool);
+  }
+
+  selectPenColor(color: PenInkColor): void {
+    this.penColor.set(color);
+    this.tool.set('pen');
   }
 
   undo(): void {

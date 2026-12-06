@@ -92,6 +92,20 @@
         }}
       </span>
     </button>
+    @if (allowPenColors()) {
+      <div class="pdf-toolbar__pen-colors" role="group"
+        [attr.aria-label]="translation.language() === 'ar' ? 'لون القلم' : 'Pen color'">
+        @for (color of penColors; track color) {
+          <button type="button" class="pdf-toolbar__pen-color"
+            [class.pdf-toolbar__pen-color--active]="penColor() === color"
+            [style.background-color]="penColorHex[color]"
+            [attr.aria-pressed]="penColor() === color"
+            [attr.aria-label]="penColorLabels[color][translation.language() === 'ar' ? 'ar' : 'en']"
+            [title]="penColorLabels[color][translation.language() === 'ar' ? 'ar' : 'en']"
+            (click)="selectPenColor.emit(color)"></button>
+        }
+      </div>
+    }
   </div>
 
   <div class="pdf-toolbar__group pdf-toolbar__group--actions">

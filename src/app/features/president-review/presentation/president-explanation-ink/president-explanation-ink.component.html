@@ -54,6 +54,19 @@
           </span>
         </button>
 
+        <div class="explanation-ink__colors" role="group"
+          [attr.aria-label]="translation.language() === 'ar' ? 'لون القلم' : 'Pen color'">
+          @for (color of penColors; track color) {
+            <button type="button" class="explanation-ink__color"
+              [class.explanation-ink__color--active]="penColor() === color"
+              [style.background-color]="penColorHex[color]"
+              [attr.aria-pressed]="penColor() === color"
+              [attr.aria-label]="penColorLabels[color][translation.language() === 'ar' ? 'ar' : 'en']"
+              [title]="penColorLabels[color][translation.language() === 'ar' ? 'ar' : 'en']"
+              (click)="selectPenColor(color)"></button>
+          }
+        </div>
+
         <span
           class="explanation-ink__divider"
         ></span>
@@ -190,6 +203,7 @@
       <app-ink-surface
         [strokes]="page.strokes"
         [tool]="tool()"
+        [penColor]="penColor()"
         [surfaceKey]="page.id"
         [ariaLabel]="
           translation.text()

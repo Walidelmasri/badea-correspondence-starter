@@ -1,6 +1,8 @@
 import {
   InkPoint,
   InkStroke,
+  PEN_INK_COLOR_HEX,
+  PenInkColor,
   PdfInkTool,
   PdfRotation,
 } from '../domain/ink.model';
@@ -62,7 +64,7 @@ export function renderInkStroke(
   context: CanvasRenderingContext2D,
   size: CanvasSize,
   rotation: PdfRotation,
-  stroke: Pick<InkStroke, 'tool' | 'points'>,
+  stroke: Pick<InkStroke, 'tool' | 'points' | 'color'>,
 ): void {
   if (stroke.points.length === 0) {
     return;
@@ -87,7 +89,7 @@ export function renderInkStroke(
   context.lineCap = 'round';
   context.lineJoin = 'round';
 
-  applyToolStyle(context, stroke.tool, scale);
+  applyToolStyle(context, stroke.tool, scale, stroke.color);
 
   context.beginPath();
 
@@ -152,6 +154,7 @@ function applyToolStyle(
   context: CanvasRenderingContext2D,
   tool: PdfInkTool,
   scale: number,
+  color?: PenInkColor,
 ): void {
   if (tool === 'highlighter') {
     context.strokeStyle = 'rgb(248 204 70)';
@@ -161,7 +164,7 @@ function applyToolStyle(
     return;
   }
 
-  context.strokeStyle = 'rgb(24 54 48)';
+  context.strokeStyle = color ? PEN_INK_COLOR_HEX[color] : 'rgb(24 54 48)';
   context.globalAlpha = 1;
   context.globalCompositeOperation = 'source-over';
   context.lineWidth = Math.max(1.5, scale * 0.0028);

@@ -184,6 +184,28 @@ describe('ink-canvas-renderer', () => {
         });
     });
 
+    it('renders new pen colors and preserves legacy and highlighter colors', () => {
+        const points = [{ x: 0.25, y: 0.5, pressure: 0.5 }];
+        const size = { width: 1000, height: 500 };
+        const colors = [
+            ['black', '#111111'],
+            ['blue', '#2563eb'],
+            ['red', '#dc2626'],
+        ] as const;
+        for (const [color, expected] of colors) {
+            const context = createContext();
+            renderInkStroke(context, size, 0, { tool: 'pen', color, points });
+            expect(context.strokeStyle).toBe(expected);
+        }
+        const legacy = createContext();
+        renderInkStroke(legacy, size, 0, { tool: 'pen', points });
+        expect(legacy.strokeStyle).toBe('rgb(24 54 48)');
+
+        const highlighter = createContext();
+        renderInkStroke(highlighter, size, 0, { tool: 'highlighter', points });
+        expect(highlighter.strokeStyle).toBe('rgb(248 204 70)');
+    });
+
     it('uses different rendering behaviour for pen and highlighter', () => {
         const penContext =
             createContext();

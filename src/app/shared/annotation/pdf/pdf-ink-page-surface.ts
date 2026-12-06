@@ -2,6 +2,7 @@ import {
   InkPoint,
   InkStroke,
   PdfInkTool,
+  PenInkColor,
   PdfRotation,
 } from '../domain/ink.model';
 
@@ -16,6 +17,8 @@ interface InkPageSurfaceCallbacks {
   readonly getTool:
     () => PdfInkTool | null;
 
+  readonly getPenColor: () => PenInkColor | null;
+
   readonly getRotation:
     () => PdfRotation;
 
@@ -29,6 +32,7 @@ interface InkPageSurfaceCallbacks {
 interface ActiveStrokeDraft {
   readonly id: string;
   readonly tool: PdfInkTool;
+  readonly color?: PenInkColor;
   readonly points: InkPoint[];
 
   readonly touchIdentifier:
@@ -675,6 +679,10 @@ export class PdfInkPageSurface {
 
       tool,
 
+      ...(tool === 'pen' && this.callbacks.getPenColor()
+        ? { color: this.callbacks.getPenColor()! }
+        : {}),
+
       touchIdentifier,
 
       pointerId,
@@ -760,6 +768,8 @@ export class PdfInkPageSurface {
 
         tool:
           active.tool,
+
+        ...(active.color ? { color: active.color } : {}),
 
         points:
           active.points.map(

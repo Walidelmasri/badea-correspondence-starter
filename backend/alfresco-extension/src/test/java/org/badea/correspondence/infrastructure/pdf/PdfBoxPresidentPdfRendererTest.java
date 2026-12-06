@@ -2,8 +2,12 @@ package org.badea.correspondence.infrastructure.pdf;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.cos.COSNumber;
+import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
@@ -41,6 +45,53 @@ class PdfBoxPresidentPdfRendererTest {
         }
         assertThrows(IllegalArgumentException.class,
                 () -> renderer.annotate(source, List.of(stroke(3,"pen"))));
+    }
+
+    @Test void coloredPenUsesRgbOperatorsWithoutChangingVectorGeometry() throws Exception {
+        var points = List.of(new PresidentInkReview.Point(0.1f, 0.2f),
+                new PresidentInkReview.Point(0.5f, 0.6f));
+        var strokes = List.of(
+                new PresidentInkReview.Stroke(1, "pen", points, "black"),
+                new PresidentInkReview.Stroke(1, "pen", points, "blue"),
+                new PresidentInkReview.Stroke(1, "pen", points, "red"),
+                new PresidentInkReview.Stroke(1, "pen", points));
+        byte[] pdf = renderer.explanation(List.of(strokes));
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            // Inspect PDF operators instead of relying on their whitespace serialization.
+            var tokens = new PDFStreamParser(doc.getPage(0)).parse();
+            var colors = new ArrayList<float[]>();
+            int strokeCount = 0;
+            int moveCount = 0;
+            int lineCount = 0;
+            for (int i = 0; i < tokens.size(); i++) {
+                if (!(tokens.get(i) instanceof Operator operator)) continue;
+                switch (operator.getName()) {
+                    case "RG" -> {
+                        assertTrue(i >= 3);
+                        assertInstanceOf(COSNumber.class, tokens.get(i - 3));
+                        assertInstanceOf(COSNumber.class, tokens.get(i - 2));
+                        assertInstanceOf(COSNumber.class, tokens.get(i - 1));
+                        colors.add(new float[] {
+                                ((COSNumber) tokens.get(i - 3)).floatValue(),
+                                ((COSNumber) tokens.get(i - 2)).floatValue(),
+                                ((COSNumber) tokens.get(i - 1)).floatValue()
+                        });
+                    }
+                    case "S" -> strokeCount++;
+                    case "m" -> moveCount++;
+                    case "l" -> lineCount++;
+                    default -> { }
+                }
+            }
+            assertEquals(4, colors.size());
+            assertArrayEquals(new float[] {17f / 255f, 17f / 255f, 17f / 255f}, colors.get(0), 0.001f);
+            assertArrayEquals(new float[] {37f / 255f, 99f / 255f, 235f / 255f}, colors.get(1), 0.001f);
+            assertArrayEquals(new float[] {220f / 255f, 38f / 255f, 38f / 255f}, colors.get(2), 0.001f);
+            assertArrayEquals(new float[] {24f / 255f, 54f / 255f, 48f / 255f}, colors.get(3), 0.001f);
+            assertEquals(4, strokeCount);
+            assertEquals(4, moveCount);
+            assertEquals(4, lineCount);
+        }
     }
 
     @Test void explanationKeepsThreeToOneAspectRatioAndMultiplePages() throws Exception {

@@ -17,6 +17,7 @@ import {
 import {
   InkStroke,
   PdfInkTool,
+  PenInkColor,
   PdfRotation,
 } from '../domain/ink.model';
 
@@ -54,6 +55,8 @@ export class PdfInkOverlayDirective
 
   readonly documentKey =
     input.required<string>();
+
+  readonly inkColor = input<PenInkColor | null>(null);
 
   readonly inkTool =
     input<PdfInkTool | null>(
@@ -329,6 +332,8 @@ export class PdfInkOverlayDirective
             getTool:
               () =>
                 this.inkTool(),
+
+            getPenColor: () => this.inkColor(),
 
             getRotation:
               () =>

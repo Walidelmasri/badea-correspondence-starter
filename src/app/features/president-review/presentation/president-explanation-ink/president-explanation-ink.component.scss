@@ -94,6 +94,31 @@
   stroke-linejoin: round;
 }
 
+.explanation-ink__colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-inline: 0.35rem;
+}
+
+.explanation-ink__color {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+
+.explanation-ink__color--active {
+  box-shadow: 0 0 0 2px var(--color-primary-600);
+}
+
+.explanation-ink__color:focus-visible {
+  outline: 3px solid var(--color-primary-100);
+  outline-offset: 3px;
+}
+
 .explanation-ink__divider {
   width: 1px;
   height: 1.6rem;

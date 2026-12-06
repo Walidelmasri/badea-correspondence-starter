@@ -14,6 +14,7 @@ import {
 import {
   InkPoint,
   PdfInkTool,
+  PenInkColor,
 } from '../../domain/ink.model';
 
 import {
@@ -31,6 +32,7 @@ import {
 interface ActiveStrokeDraft {
   readonly id: string;
   readonly tool: PdfInkTool;
+  readonly color?: PenInkColor;
   readonly points: InkPoint[];
   readonly touchIdentifier: number | null;
 }
@@ -53,6 +55,8 @@ export class InkSurfaceComponent
 
   readonly tool =
     input<InkSurfaceTool>('pen');
+
+  readonly penColor = input<PenInkColor | null>(null);
 
   /**
    * Changes whenever this component starts displaying
@@ -621,6 +625,10 @@ export class InkSurfaceComponent
 
       tool,
 
+      ...(tool === 'pen' && this.penColor()
+        ? { color: this.penColor()! }
+        : {}),
+
       touchIdentifier,
 
       points: [point],
@@ -689,6 +697,7 @@ export class InkSurfaceComponent
     const stroke: InkSurfaceStroke = {
       id: active.id,
       tool: active.tool,
+      ...(active.color ? { color: active.color } : {}),
 
       points: active.points.map(
         (point) => ({

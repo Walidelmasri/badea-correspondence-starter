@@ -3,6 +3,9 @@
     [page]="page()"
     [pageCount]="pageCount()"
     [activeTool]="activeTool()"
+    [allowPenColors]="allowPenColors()"
+    [penColor]="penColor()"
+    (selectPenColor)="selectPenColor($event)"
     [canUndo]="canUndo()"
     [canRedo]="canRedo()"
     (previousPage)="previousPage()"
@@ -24,6 +27,7 @@
   appPdfInkOverlay
   [documentKey]="documentKey()"
   [inkTool]="inkTool()"
+  [inkColor]="allowPenColors() ? penColor() : null"
   [inkRotation]="rotation()"
   (stateChanged)="
     inkStateChanged.emit()
