@@ -84,7 +84,13 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
   readonly rotation = input<PdfRotation>(0);
   readonly placed = output<PdfSignatureLocation>();
   readonly changed = output<PdfSignatureChange>();
-  private readonly pages = new Map<HTMLElement, { layer: HTMLElement; resize: ResizeObserver; key: string }>();
+  private readonly pages = new Map<HTMLElement, {
+    layer: HTMLElement; resize: ResizeObserver; key: string;
+    originalTouchAction: string; originalCursor: string;
+  }>();
+  private placementStart: {
+    page: HTMLElement; slot: PresidentSignatureSlot; pointerId: number; x: number; y: number;
+  } | null = null;
   private ready = false;
   private readonly observer = new MutationObserver(records => {
     if (hasPdfPageStructureChange(records)) this.sync();
@@ -103,19 +109,96 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
       childList: true, subtree: true, attributes: true, attributeFilter: ['data-page-number'],
     });
     this.sync(true);
+    // Capture gestures before PDF.js's hand/pan handlers. A page click should
+    // never turn into a document drag after a signature has been selected.
+    const host = this.host.nativeElement;
+    host.addEventListener('pointerdown', this.onPlacementPointerDown, true);
+    host.addEventListener('pointermove', this.onPlacementPointerMove, true);
+    host.addEventListener('pointerup', this.onPlacementPointerUp, true);
+    host.addEventListener('pointercancel', this.onPlacementPointerCancel, true);
   }
 
   ngOnDestroy(): void {
+    const host = this.host.nativeElement;
+    host.removeEventListener('pointerdown', this.onPlacementPointerDown, true);
+    host.removeEventListener('pointermove', this.onPlacementPointerMove, true);
+    host.removeEventListener('pointerup', this.onPlacementPointerUp, true);
+    host.removeEventListener('pointercancel', this.onPlacementPointerCancel, true);
+    this.placementStart = null;
     this.observer.disconnect();
-    for (const { layer, resize } of this.pages.values()) { resize.disconnect(); layer.remove(); }
+    for (const { layer, resize, originalTouchAction, originalCursor } of this.pages.values()) {
+      resize.disconnect();
+      // Restore the viewer's original scroll/cursor settings on teardown.
+      const page = layer.parentElement;
+      if (page) { page.style.touchAction = originalTouchAction; page.style.cursor = originalCursor; }
+      layer.remove();
+    }
     this.pages.clear();
   }
+
+  /** Only capture pointer gestures on actual PDF pages while a saved
+   * signature is armed. Toolbar, PDF navigation and existing ink stay intact. */
+  private readonly onPlacementPointerDown = (event: PointerEvent): void => {
+    const slot = this.activeSlot();
+    if (slot === null || !event.isPrimary ||
+        (event.pointerType === 'mouse' && event.button !== 0)) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const page = target.closest<HTMLElement>('.page[data-page-number]');
+    if (!page || !this.host.nativeElement.contains(page)) return;
+    this.placementStart = { page, slot, pointerId: event.pointerId,
+      x: event.clientX, y: event.clientY };
+    // Capture on the host; stop the PDF viewer's hand/pan listeners.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (this.host.nativeElement.setPointerCapture) {
+      this.host.nativeElement.setPointerCapture(event.pointerId);
+    }
+  };
+
+  private readonly onPlacementPointerMove = (event: PointerEvent): void => {
+    if (!this.placementStart || event.pointerId !== this.placementStart.pointerId) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
+  private readonly onPlacementPointerUp = (event: PointerEvent): void => {
+    const start = this.placementStart;
+    if (!start || event.pointerId !== start.pointerId) return;
+    this.placementStart = null;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (this.host.nativeElement.hasPointerCapture?.(event.pointerId)) {
+      this.host.nativeElement.releasePointerCapture(event.pointerId);
+    }
+    if (this.activeSlot() !== start.slot || !start.page.isConnected ||
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) return;
+    const rect = start.page.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom ||
+        rect.width <= 0 || rect.height <= 0) return;
+    const pageNumber = Number(start.page.dataset['pageNumber']);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) return;
+    const base = toBaseInkPoint(rect, event.clientX, event.clientY, .5, this.rotation());
+    this.placed.emit({ pageNumber, x: base.x, y: base.y, slot: start.slot });
+  };
+
+  private readonly onPlacementPointerCancel = (event: PointerEvent): void => {
+    if (this.placementStart?.pointerId !== event.pointerId) return;
+    this.placementStart = null;
+    if (this.host.nativeElement.hasPointerCapture?.(event.pointerId)) {
+      this.host.nativeElement.releasePointerCapture(event.pointerId);
+    }
+  };
 
   private sync(refresh = false): void {
     if (!this.ready) return;
     for (const [page, surface] of this.pages) {
       if (!page.isConnected || !this.host.nativeElement.contains(page)) {
-        surface.resize.disconnect(); surface.layer.remove(); this.pages.delete(page);
+        surface.resize.disconnect(); surface.layer.remove();
+        page.style.touchAction = surface.originalTouchAction;
+        page.style.cursor = surface.originalCursor;
+        this.pages.delete(page);
       }
     }
     for (const page of this.host.nativeElement.querySelectorAll<HTMLElement>('.page[data-page-number]')) {
@@ -127,29 +210,13 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
         layer.className = 'badea-pdf-signature-layer';
         Object.assign(layer.style, { position: 'absolute', inset: '0', zIndex: '41',
           pointerEvents: 'none', touchAction: 'auto', userSelect: 'none' });
-        let startingPoint: { id: number; x: number; y: number } | null = null;
-        layer.addEventListener('pointerdown', event => {
-          if (!this.activeSlot() || !event.isPrimary ||
-              (event.pointerType === 'mouse' && event.button !== 0)) return;
-          startingPoint = { id: event.pointerId, x: event.clientX, y: event.clientY };
-          layer.setPointerCapture(event.pointerId);
-          event.preventDefault();
-        });
-        layer.addEventListener('pointerup', event => {
-          const start = startingPoint;
-          startingPoint = null;
-          const slot = this.activeSlot();
-          if (!start || !slot || event.pointerId !== start.id ||
-              Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) return;
-          event.preventDefault();
-          const base = toBaseInkPoint(page.getBoundingClientRect(), event.clientX, event.clientY, .5, this.rotation());
-          this.placed.emit({ pageNumber, x: base.x, y: base.y, slot });
-        });
-        layer.addEventListener('pointercancel', () => { startingPoint = null; });
+        // Placement events are captured on the workspace host below, before
+        // the embedded PDF viewer's hand tool can swallow page gestures.
         page.append(layer);
         const resize = new ResizeObserver(() => this.render(page));
         resize.observe(page);
-        surface = { layer, resize, key: '' };
+        surface = { layer, resize, key: '',
+          originalTouchAction: page.style.touchAction, originalCursor: page.style.cursor };
         this.pages.set(page, surface);
         refresh = true;
       }
@@ -171,8 +238,12 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
     const key = JSON.stringify({ positions, choices, active, canEdit, rotation, width: rect.width, height: rect.height });
     if (surface.key === key) return;
     surface.key = key;
-    surface.layer.style.pointerEvents = active === null ? 'none' : 'auto';
-    surface.layer.style.touchAction = active === null ? 'auto' : 'none';
+    // Keep the layer passive while placing: the host captures clicks even if
+    // PDF.js stacks an internal canvas or text layer above this overlay.
+    surface.layer.style.pointerEvents = 'none';
+    surface.layer.style.touchAction = 'auto';
+    page.style.touchAction = active === null ? surface.originalTouchAction : 'none';
+    page.style.cursor = active === null ? surface.originalCursor : 'crosshair';
     surface.layer.style.cursor = active === null ? 'default' : 'crosshair';
     surface.layer.replaceChildren();
     const rotated = rotation === 90 || rotation === 270;

@@ -735,3 +735,77 @@
     width: auto;
   }
 }
+/* President Review has more tools than the original single-row grid can hold.
+   Reserve a full, wrapping editor row rather than letting Add Signature overlap
+   Undo/Redo or intercept clicks on other toolbar buttons. No layout change to
+   ordinary document viewers where the signature feature is disabled. */
+.pdf-toolbar--with-signature {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas:
+    'navigation zoom actions'
+    'editors editors editors';
+  column-gap: 0.5rem;
+  row-gap: 0.45rem;
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__divider {
+  display: none;
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__group--navigation {
+  grid-area: navigation;
+  justify-self: start;
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__group--zoom {
+  grid-area: zoom;
+  justify-self: center;
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__group--actions {
+  grid-area: actions;
+  justify-self: end;
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__group--editors {
+  grid-area: editors;
+  justify-self: stretch;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+  padding-block-start: 0.4rem;
+  border-block-start: 1px solid var(--color-border);
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__signature {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.pdf-toolbar--with-signature .pdf-toolbar__signature-select {
+  max-width: min(100%, 14rem);
+}
+
+@container pdf-toolbar (max-width: 46rem) {
+  .pdf-toolbar--with-signature {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'navigation actions'
+      'zoom zoom'
+      'editors editors';
+  }
+
+  .pdf-toolbar--with-signature .pdf-toolbar__group--zoom {
+    justify-self: center;
+  }
+
+  .pdf-toolbar--with-signature .pdf-toolbar__group--editors {
+    justify-self: stretch;
+    justify-content: center;
+    width: 100%;
+    padding-block-start: 0.4rem;
+    border-block-start: 1px solid var(--color-border);
+  }
+}

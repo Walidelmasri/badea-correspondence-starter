@@ -34,6 +34,7 @@ describe('President Review Add Signature picker', () => {
     const { selector } = createToolbar();
     expect(selector).not.toBeNull();
     expect(selector.getAttribute('aria-label')).toBe('Add Signature');
+    expect(selector.closest('.pdf-toolbar')?.classList.contains('pdf-toolbar--with-signature')).toBe(true);
     expect(Array.from(selector.options).find(option => option.value === '1')?.disabled).toBe(false);
     expect(Array.from(selector.options).find(option => option.value === '2')?.disabled).toBe(false);
     expect(Array.from(selector.options).find(option => option.value === '3')?.disabled).toBe(true);
@@ -47,6 +48,7 @@ describe('President Review Add Signature picker', () => {
     selector.dispatchEvent(new Event('change', { bubbles: true }));
     expect(chosen).toHaveBeenCalledOnce();
     expect(chosen).toHaveBeenCalledWith(2);
+    expect(selector.value).toBe('2');
   });
 
   it('allows retrying a failed signature-status load without selecting an unknown signature', () => {

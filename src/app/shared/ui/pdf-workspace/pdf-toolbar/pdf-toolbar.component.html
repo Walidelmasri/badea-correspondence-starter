@@ -1,4 +1,4 @@
-<nav class="pdf-toolbar" [attr.dir]="translation.direction()" aria-label="PDF toolbar">
+<nav class="pdf-toolbar" [class.pdf-toolbar--with-signature]="showSignatureTool()" [attr.dir]="translation.direction()" aria-label="PDF toolbar">
   <div class="pdf-toolbar__group pdf-toolbar__group--navigation">
     <button class="pdf-toolbar__icon-button" type="button" [attr.aria-label]="translation.text().pdf.toolbar.thumbnails"
       [title]="translation.text().pdf.toolbar.thumbnails" (click)="toggleSidebar.emit()">

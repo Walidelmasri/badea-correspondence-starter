@@ -73,11 +73,15 @@ export class PdfToolbarComponent {
       const slot = Number(value) as PresidentSignatureSlot;
       const signature = this.signatureOptions().find(option => option.slot === slot);
       if (signature?.configured && signature.previewDataUrl) {
+        // Keep the chosen slot visible immediately. Angular propagates the
+        // workspace's active slot to this input on the next change detection.
+        input.value = value;
         this.selectSignature.emit(slot);
+        return;
       }
     }
-    // Keep the actual selection controlled by the workspace state. In particular,
-    // choosing Reload must not leave the selector stuck on a non-signature option.
+    // Reload/cancel/invalid choice must never leave an unarmed selector
+    // displaying a signature as though placement were active.
     input.value = this.activeSignatureSlot() === null ? '' : String(this.activeSignatureSlot());
   }
 
