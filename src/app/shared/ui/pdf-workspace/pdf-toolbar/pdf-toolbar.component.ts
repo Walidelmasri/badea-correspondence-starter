@@ -56,14 +56,29 @@ export class PdfToolbarComponent {
 
   readonly showSignatureTool = input(false);
   readonly signatureLoading = input(false);
+  readonly signatureLoadError = input(false);
   readonly refreshSignatures = output<void>();
   readonly signatureOptions = input<readonly PdfSignatureOption[]>([]);
   readonly activeSignatureSlot = input<PresidentSignatureSlot | null>(null);
   readonly selectSignature = output<PresidentSignatureSlot | null>();
-  readonly signatureMenuOpen = signal(false);
-  chooseSignature(slot: PresidentSignatureSlot): void {
-    this.signatureMenuOpen.set(false);
-    this.selectSignature.emit(slot);
+  onSignatureSelection(event: Event): void {
+    const input = event.target;
+    if (!(input instanceof HTMLSelectElement)) return;
+    const value = input.value;
+    if (value === 'reload') {
+      this.refreshSignatures.emit();
+    } else if (value === 'cancel' || value === '') {
+      this.selectSignature.emit(null);
+    } else if (value === '1' || value === '2' || value === '3') {
+      const slot = Number(value) as PresidentSignatureSlot;
+      const signature = this.signatureOptions().find(option => option.slot === slot);
+      if (signature?.configured && signature.previewDataUrl) {
+        this.selectSignature.emit(slot);
+      }
+    }
+    // Keep the actual selection controlled by the workspace state. In particular,
+    // choosing Reload must not leave the selector stuck on a non-signature option.
+    input.value = this.activeSignatureSlot() === null ? '' : String(this.activeSignatureSlot());
   }
 
   readonly allowPenColors = input(false);

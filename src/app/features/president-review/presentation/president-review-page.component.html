@@ -242,6 +242,7 @@
                         [allowPenColors]="true"
                         [allowSignaturePlacement]="true"
                         [signatureOptionsLoading]="signatureSlotsLoading()"
+                        [signatureOptionsLoadError]="signatureSlotsLoadError()"
                         (refreshSignatureOptions)="reloadSignatureSlots()"
                         [signatureOptions]="signatureSlotStatuses()"
                         [signaturePlacements]="activePdfSignaturePlacements()"

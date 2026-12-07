@@ -287,6 +287,42 @@
     var(--color-primary-100);
 }
 
+/* Saved-signature picker stays native so the menu is not clipped by PDF.js
+   toolbar containers. The selected slot remains visibly armed until placed. */
+.pdf-toolbar__signature {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.pdf-toolbar__signature-select {
+  min-height: 2.65rem;
+  max-width: 10.5rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pdf-toolbar__signature-select--active {
+  border-color: var(--color-primary-600);
+  background: var(--color-primary-100);
+  color: var(--color-primary-900);
+}
+
+.pdf-toolbar__signature-hint {
+  color: var(--color-primary-900);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* Pen colors: shown only when President Review explicitly enables them. */
 .pdf-toolbar__pen-colors {
   display: inline-flex;

@@ -143,6 +143,7 @@ export class PresidentReviewPageComponent {
   readonly handoffError = signal(false);
   readonly signatureSlotStatuses = signal<readonly PresidentSignatureStatus[]>([]);
   readonly signatureSlotsLoading = signal(false);
+  readonly signatureSlotsLoadError = signal(false);
   readonly selectedSignatureSlot = signal<1 | 2 | 3 | null>(null);
   readonly pdfSignaturePlacements = signal<readonly PresidentPdfSignaturePlacement[]>([]);
   readonly activePdfSignaturePlacements = computed(() => this.pdfSignaturePlacements()
@@ -499,28 +500,33 @@ export class PresidentReviewPageComponent {
     const id = this.technicalId();
     if (!id) return false;
     this.signatureSlotsLoading.set(true);
+    this.signatureSlotsLoadError.set(false);
     try {
-      const [first, second, third] = await Promise.all([
-        firstValueFrom(this.api.getPresidentSignatureStatus(1)),
-        firstValueFrom(this.api.getPresidentSignatureStatus(2)),
-        firstValueFrom(this.api.getPresidentSignatureStatus(3)),
-      ]);
+      const slots = [1, 2, 3] as const;
+      const results = await Promise.allSettled(slots.map(slot =>
+        firstValueFrom(this.api.getPresidentSignatureStatus(slot))));
       if (id !== this.technicalId()) return false;
-      this.signatureSlotStatuses.set([first, second, third]);
-      const chosen = this.signatureSlotStatuses().find(slot => slot.slot === this.selectedSignatureSlot());
-      if (this.selectedSignatureSlot() && (!chosen?.configured || chosen.revision !== this.selectedSignatureRevision())) {
+      const successful = results.flatMap((result, index) =>
+        result.status === 'fulfilled' && result.value.slot === slots[index] ? [result.value] : []);
+      const incomplete = successful.length !== slots.length;
+      // One unavailable slot must never hide the other signatures the President saved.
+      this.signatureSlotStatuses.set(successful);
+      this.signatureSlotsLoadError.set(incomplete);
+      const chosen = successful.find(slot => slot.slot === this.selectedSignatureSlot());
+      if (this.selectedSignatureSlot() && chosen &&
+          (!chosen.configured || chosen.revision !== this.selectedSignatureRevision())) {
         // A concurrently edited signature cannot silently replace the chosen drawing.
         this.selectedSignatureSlot.set(null);
         this.selectedSignatureRevision.set(null);
         this.scheduleAutosave();
       }
       // A signature in a placed PDF must not silently change before handoff.
-      return this.pdfSignaturePlacements().every(placement => {
-        const configured = this.signatureSlotStatuses().find(s => s.slot === placement.slot);
+      return !incomplete && this.pdfSignaturePlacements().every(placement => {
+        const configured = successful.find(s => s.slot === placement.slot);
         return configured?.configured && configured.revision === placement.revision;
       });
     } catch {
-      if (id === this.technicalId()) this.signatureSlotStatuses.set([]);
+      if (id === this.technicalId()) this.signatureSlotsLoadError.set(true);
       return false;
     } finally {
       if (id === this.technicalId()) this.signatureSlotsLoading.set(false);
@@ -857,6 +863,7 @@ export class PresidentReviewPageComponent {
     this.technicalId.set(technicalId);
     this.revision.set(0);
     this.signatureSlotStatuses.set([]);
+    this.signatureSlotsLoadError.set(false);
     this.pdfSignaturePlacements.set([]);
     this.signatureSlotsLoading.set(false);
 

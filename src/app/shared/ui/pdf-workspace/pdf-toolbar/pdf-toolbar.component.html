@@ -108,41 +108,37 @@
     }
 
   @if (showSignatureTool()) {
-    <div class="pdf-toolbar__signature" style="position: relative">
-      <button class="pdf-toolbar__tool" type="button"
-        [class.pdf-toolbar__tool--active]="activeSignatureSlot() !== null"
-        [attr.aria-pressed]="activeSignatureSlot() !== null"
-        [attr.aria-expanded]="signatureMenuOpen()"
+    <div class="pdf-toolbar__signature">
+      <!-- Native selection is intentional: PDF.js toolbar containers can clip custom menus,
+           while the system picker remains accessible on desktop and iPad. -->
+      <select class="pdf-toolbar__signature-select"
+        [class.pdf-toolbar__signature-select--active]="activeSignatureSlot() !== null"
         [attr.aria-label]="translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature'"
-        [title]="translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature'"
-        (click)="signatureMenuOpen.update(open => !open)">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 17c3-6 5-9 8-9 2 0 2 3 4 3 1 0 2-1 4-3" />
-          <path d="M4 20h16" />
-        </svg>
-        <span>{{ translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature' }}</span>
-      </button>
-      @if (signatureMenuOpen()) {
-        <div class="pdf-toolbar__menu" style="position: absolute; inset-inline-start: auto; inset-inline-end: 0; z-index: 120" role="group">
-          @if (!signatureOptions().length) {
-            <button class="pdf-toolbar__menu-item" type="button" [disabled]="signatureLoading()"
-              (click)="refreshSignatures.emit(); signatureMenuOpen.set(false)">
-              {{ signatureLoading()
-                ? (translation.language() === 'ar' ? 'جار تحميل التوقيعات…' : 'Loading signatures…')
-                : (translation.language() === 'ar' ? 'إعادة تحميل التوقيعات' : 'Reload signatures') }}
-            </button>
-          }
-          @for (signature of signatureOptions(); track signature.slot) {
-            <button type="button" class="pdf-toolbar__menu-item"
-              [disabled]="!signature.configured || !signature.previewDataUrl || !signature.slot"
-              (click)="chooseSignature(signature.slot === 3 ? 3 : signature.slot === 2 ? 2 : 1)">
-              {{ translation.language() === 'ar' ? 'التوقيع ' : 'Signature ' }}{{ signature.slot }}
-            </button>
-          }
-          <button class="pdf-toolbar__menu-item" type="button" (click)="selectSignature.emit(null); signatureMenuOpen.set(false)">
-            {{ translation.language() === 'ar' ? 'إلغاء' : 'Cancel' }}
-          </button>
-        </div>
+        [title]="translation.language() === 'ar' ? 'اختر توقيعًا محفوظًا لإضافته إلى PDF' : 'Choose a saved signature to place on the PDF'"
+        [value]="activeSignatureSlot() ?? ''"
+        (change)="onSignatureSelection($event)">
+        <option value="">{{ signatureLoading()
+          ? (translation.language() === 'ar' ? 'جار تحميل التوقيعات…' : 'Loading signatures…')
+          : (translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature') }}</option>
+        @for (signature of signatureOptions(); track signature.slot) {
+          <option [value]="signature.slot"
+            [disabled]="!signature.configured || !signature.previewDataUrl || !signature.slot">
+            {{ translation.language() === 'ar' ? 'التوقيع ' : 'Signature ' }}{{ signature.slot }}{{ !signature.configured || !signature.previewDataUrl
+              ? (translation.language() === 'ar' ? ' (غير متاح)' : ' (unavailable)') : '' }}
+          </option>
+        }
+        @if (!signatureLoading() && (!signatureOptions().length || signatureLoadError())) {
+          <option disabled value="unavailable">{{ translation.language() === 'ar'
+            ? 'بعض التوقيعات غير متاحة' : 'Some signatures could not load' }}</option>
+        }
+        <option value="reload">{{ translation.language() === 'ar' ? 'تحديث التوقيعات' : 'Reload signatures' }}</option>
+        @if (activeSignatureSlot() !== null) {
+          <option value="cancel">{{ translation.language() === 'ar' ? 'إلغاء الوضع' : 'Cancel placement' }}</option>
+        }
+      </select>
+      @if (activeSignatureSlot() !== null) {
+        <span class="pdf-toolbar__signature-hint" role="status">{{ translation.language() === 'ar'
+          ? 'المس ملف PDF لوضع التوقيع' : 'Click PDF to place' }}</span>
       }
     </div>
   }
