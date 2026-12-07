@@ -6,6 +6,7 @@ import {
   computed,
   effect,
   inject,
+  untracked,
   signal,
   viewChild,
 } from '@angular/core';
@@ -20,12 +21,10 @@ import {
 
 import {
   catchError,
-  forkJoin,
   firstValueFrom,
   map,
   of,
   Subscription,
-  switchMap,
 } from 'rxjs';
 
 import {
@@ -70,9 +69,12 @@ import {
   PresidentReviewDraftState,
   PresidentReviewExplanationMode,
   PresidentReviewPdfInkDocument,
+  updatePresidentReviewPdfInk,
   PresidentPdfSignaturePlacement,
   PresidentReviewRequiredActionCode,
 } from '../domain/president-review-state.model';
+
+import { PresidentReviewPdfLoader, PresidentReviewPdfLoadStatus } from './president-review-pdf-loader';
 
 import { PresidentSignatureSettingsComponent } from './president-signature-settings/president-signature-settings.component';
 
@@ -86,7 +88,7 @@ interface PresidentReviewAttachment {
   readonly nameAr: string;
   readonly nameEn: string;
   readonly sizeLabel: string;
-  readonly src: string;
+  readonly src: string | null;
 }
 
 interface RequiredActionOption {
@@ -148,7 +150,10 @@ export class PresidentReviewPageComponent {
   readonly selectedSignatureRevision = signal<number | null>(null);
 
   private detailsRequest: Subscription | null = null;
-  private readonly pdfObjectUrls = new Set<string>();
+  private pdfLoader: PresidentReviewPdfLoader | null = null;
+  readonly pdfLoadStatuses = signal<Readonly<Record<string, PresidentReviewPdfLoadStatus>>>({});
+  readonly activePdfLoadStatus = computed(() =>
+    this.pdfLoadStatuses()[this.activeAttachmentId() ?? ''] ?? 'loading');
 
   readonly revision = signal(0);
   readonly reviewLoaded = signal(true);
@@ -405,6 +410,8 @@ export class PresidentReviewPageComponent {
     this.technicalId() !== null &&
     this.correspondenceLoaded() &&
     this.reviewLoaded() &&
+    // Never permit handoff while the selected PDF is still loading or failed.
+    (this.attachments().length === 0 || this.activePdfLoadStatus() === 'ready') &&
     !this.handoffInProgress() &&
     !this.handoffUncertain() &&
     this.reviewSaveStatus() !== 'conflict' &&
@@ -418,19 +425,18 @@ export class PresidentReviewPageComponent {
      */
     effect(() => {
       const workspace = this.pdfWorkspace();
+      if (!workspace) return;
+
+      // A workspace is recreated when an as-yet-unopened PDF is selected.
+      // Restore all previously saved attachment ink, not only the first PDF's ink.
       const pending = this.pendingPdfInkRestore;
-
-      if (!workspace || pending === null) {
-        return;
-      }
-
       this.pendingPdfInkRestore = null;
-
-      for (const document of pending) {
-        workspace.restoreInkStrokes(
-          document.documentKey,
-          document.strokes,
-        );
+      const documents = pending ?? untracked(() => this.attachments().map(attachment => ({
+        documentKey: attachment.id,
+        strokes: this.pdfInkDocuments().find(item => item.documentKey === attachment.id)?.strokes ?? [],
+      })));
+      for (const document of documents) {
+        workspace.restoreInkStrokes(document.documentKey, document.strokes);
       }
     });
 
@@ -569,8 +575,15 @@ export class PresidentReviewPageComponent {
   }
 
   selectAttachment(id: string): void {
-    if (this.attachments().some((attachment) => attachment.id === id)) {
-      this.activeAttachmentId.set(id);
+    if (!this.attachments().some(attachment => attachment.id === id)) return;
+    this.activeAttachmentId.set(id);
+    if (this.technicalId()) this.pdfLoader?.open(id);
+  }
+
+  retryPdfAttachment(): void {
+    const attachment = this.activeAttachment();
+    if (this.technicalId() && attachment && !attachment.src) {
+      this.pdfLoader?.open(attachment.id);
     }
   }
 
@@ -692,35 +705,13 @@ export class PresidentReviewPageComponent {
       return;
     }
 
-    /**
-     * PDF annotations belong to individual attachment IDs.
-     * Preserve the PDF page number inside each stroke.
-     */
-    const documents = this.attachments()
-      .map(
-        (attachment): PresidentReviewPdfInkDocument => ({
-          documentKey: attachment.id,
-          strokes: workspace.inkStrokes(attachment.id),
-        }),
-      )
-      .filter((document) => document.strokes.length > 0);
-
-    /**
-     * Don't discard data associated with another stored document.
-     */
-    const activeKeys = new Set(
-      this.attachments().map((item) => item.id),
-    );
-
-    const otherDocuments = this.pdfInkDocuments()
-      .filter(
-        (document) => !activeKeys.has(document.documentKey),
-      );
-
-    this.pdfInkDocuments.set([
-      ...otherDocuments,
-      ...documents,
-    ]);
+    // A lazy PDF workspace may only have the current document mounted.
+    // Never replace annotations belonging to unopened or previously opened PDFs.
+    const documentKey = workspace.documentKey();
+    if (!documentKey || !this.attachments().some(item => item.id === documentKey)) return;
+    const strokes = workspace.inkStrokes(documentKey);
+    this.pdfInkDocuments.update(current =>
+      updatePresidentReviewPdfInk(current, documentKey, strokes));
 
     this.scheduleAutosave();
   }
@@ -850,6 +841,7 @@ export class PresidentReviewPageComponent {
     this.correspondenceDetails.set(null);
     this.previousDocumentPreview.set(null);
     this.liveAttachments.set([]);
+    this.pdfLoadStatuses.set({});
     this.correspondenceLoaded.set(technicalId === null);
     this.correspondenceLoadError.set(false);
     this.handoffError.set(false);
@@ -888,69 +880,54 @@ export class PresidentReviewPageComponent {
   }
 
   /**
-   * For real correspondence, fail closed until authenticated PDFs arrive.
-   * Keep object URLs private; never put authentication tickets into PDF URLs.
+   * Load authorized attachment metadata first; fetch only the PDF being opened.
+   * A failed attachment stays retryable without blocking the other documents.
    */
   private loadCorrespondence(technicalId: string): void {
     this.detailsRequest?.unsubscribe();
+    this.liveAttachments.set([]);
+    this.activeAttachmentId.set(null);
+    this.correspondenceDetails.set(null);
+    this.releasePdfUrls();
     this.correspondenceLoaded.set(false);
     this.correspondenceLoadError.set(false);
+    this.pdfLoadStatuses.set({});
 
-    this.detailsRequest = this.api.getDetails(technicalId).pipe(
-      switchMap((details) => {
-        if (
-          details.technicalId !== technicalId ||
-          details.state !== 'WITH_PRESIDENT'
-        ) {
-          throw new Error('Correspondence is not assigned to the President.');
-        }
-        const pdfs = details.documents;
-        if (pdfs.some((document) => document.mimeType !== 'application/pdf')) {
-          throw new Error('Unsupported correspondence attachment.');
-        }
-        return pdfs.length === 0
-          ? of({ details, pdfs: [] as Blob[] })
-          : forkJoin(
-              pdfs.map((document) => this.api.getDocumentContent(
-                technicalId, document.nodeId,
-              )),
-            ).pipe(map((blobs) => ({ details, pdfs: blobs })));
-      }),
-    ).subscribe({
-      next: ({ details, pdfs }) => {
-        if (this.technicalId() !== technicalId) {
-          return;
-        }
-        if (pdfs.some((pdf) => pdf.size === 0 || pdf.type !== 'application/pdf')) {
+    this.detailsRequest = this.api.getDetails(technicalId).subscribe({
+      next: details => {
+        if (this.technicalId() !== technicalId) return;
+        if (details.technicalId !== technicalId || details.state !== 'WITH_PRESIDENT' ||
+            details.documents.some(document => document.mimeType !== 'application/pdf')) {
           this.correspondenceLoadError.set(true);
           return;
         }
-        const attachments: PresidentReviewAttachment[] = [];
-        try {
-          for (let index = 0; index < details.documents.length; index++) {
-            const document = details.documents[index];
-            const src = URL.createObjectURL(pdfs[index]);
-            this.pdfObjectUrls.add(src);
-            attachments.push({
-              id: document.nodeId,
-              filename: document.filename,
-              nameAr: document.filename,
-              nameEn: document.filename,
-              sizeLabel: `${(document.sizeBytes / (1024 * 1024)).toFixed(2)} MiB`,
-              src,
-            });
-          }
-        } catch {
-          this.releasePdfUrls();
-          this.correspondenceLoadError.set(true);
-          return;
-        }
+
+        const attachments: PresidentReviewAttachment[] = details.documents.map(document => ({
+          id: document.nodeId,
+          filename: document.filename,
+          nameAr: document.filename,
+          nameEn: document.filename,
+          sizeLabel: `${(document.sizeBytes / (1024 * 1024)).toFixed(2)} MiB`,
+          src: null,
+        }));
+        this.pdfLoader = new PresidentReviewPdfLoader(
+          documentId => this.api.getDocumentContent(technicalId, documentId),
+          (documentId, status, src) => {
+            if (this.technicalId() !== technicalId) return;
+            this.pdfLoadStatuses.update(current => ({ ...current, [documentId]: status }));
+            if (src) {
+              this.liveAttachments.update(current => current.map(attachment =>
+                attachment.id === documentId ? { ...attachment, src } : attachment));
+            }
+          },
+        );
         this.correspondenceDetails.set(details);
         this.liveAttachments.set(attachments);
         this.activeAttachmentId.set(attachments[0]?.id ?? null);
         this.correspondenceLoaded.set(true);
-        // The review snapshot may have loaded before real attachment IDs.
+        // The saved review can arrive before attachment metadata or the viewer.
         this.restorePdfInkDocuments(this.pdfInkDocuments());
+        if (attachments[0]) this.pdfLoader.open(attachments[0].id);
       },
       error: () => {
         if (this.technicalId() === technicalId) {
@@ -961,10 +938,8 @@ export class PresidentReviewPageComponent {
   }
 
   private releasePdfUrls(): void {
-    for (const url of this.pdfObjectUrls) {
-      URL.revokeObjectURL(url);
-    }
-    this.pdfObjectUrls.clear();
+    this.pdfLoader?.dispose();
+    this.pdfLoader = null;
   }
 
   private loadPresidentReview(
@@ -1008,6 +983,9 @@ export class PresidentReviewPageComponent {
 
           this.reviewLoaded.set(true);
           this.reviewSaveStatus.set('idle');
+          // Saved-signature statuses are required for the PDF toolbar on first open.
+          // Keep this independent of PDF downloads; failure leaves a visible retry control.
+          void this.reloadSignatureSlots();
         },
 
         error: () => {

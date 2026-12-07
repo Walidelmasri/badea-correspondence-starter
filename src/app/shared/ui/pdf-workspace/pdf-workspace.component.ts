@@ -112,6 +112,9 @@ export class PdfWorkspaceComponent implements OnDestroy {
   readonly documentKey =
     input.required<string>();
 
+  readonly allowSignaturePlacement = input(false);
+  readonly signatureOptionsLoading = input(false);
+  readonly refreshSignatureOptions = output<void>();
   readonly signatureOptions = input<readonly PdfSignatureOption[]>([]);
   readonly signaturePlacements = input<readonly PdfSignaturePosition[]>([]);
   readonly signaturePlaced = output<PdfSignatureLocation>();

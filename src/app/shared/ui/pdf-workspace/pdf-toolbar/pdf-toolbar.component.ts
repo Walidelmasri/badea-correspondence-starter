@@ -54,6 +54,9 @@ export class PdfToolbarComponent {
   readonly activeTool =
     input<PdfEditorTool | null>(null);
 
+  readonly showSignatureTool = input(false);
+  readonly signatureLoading = input(false);
+  readonly refreshSignatures = output<void>();
   readonly signatureOptions = input<readonly PdfSignatureOption[]>([]);
   readonly activeSignatureSlot = input<PresidentSignatureSlot | null>(null);
   readonly selectSignature = output<PresidentSignatureSlot | null>();

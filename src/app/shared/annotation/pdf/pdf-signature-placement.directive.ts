@@ -55,6 +55,24 @@ export function clampSignatureGeometry(
   };
 }
 
+/**
+ * PDF.js frequently changes text/canvas DOM nodes while rendering. Only rescan
+ * when PDF page nodes are added, removed, or gain their page number. Signature
+ * layers and text-layer changes must not trigger a full PDF page enumeration.
+ */
+export function hasPdfPageStructureChange(records: readonly MutationRecord[]): boolean {
+  const includesPage = (node: Node): boolean => node instanceof Element &&
+    (node.matches('.page[data-page-number]') || !!node.querySelector('.page[data-page-number]'));
+  return records.some(record => {
+    if (record.type === 'attributes') {
+      return record.attributeName === 'data-page-number' &&
+        record.target instanceof Element && record.target.matches('.page');
+    }
+    return Array.from(record.addedNodes).some(includesPage) ||
+      Array.from(record.removedNodes).some(includesPage);
+  });
+}
+
 /** Separate placement overlay; does not alter PDF.js, pen/eraser, or source PDFs. */
 @Directive({ selector: '[appPdfSignaturePlacement]', standalone: true })
 export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy {
@@ -68,7 +86,9 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
   readonly changed = output<PdfSignatureChange>();
   private readonly pages = new Map<HTMLElement, { layer: HTMLElement; resize: ResizeObserver; key: string }>();
   private ready = false;
-  private readonly observer = new MutationObserver(() => this.sync());
+  private readonly observer = new MutationObserver(records => {
+    if (hasPdfPageStructureChange(records)) this.sync();
+  });
 
   constructor() {
     effect(() => {
@@ -79,7 +99,9 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
 
   ngAfterViewInit(): void {
     this.ready = true;
-    this.observer.observe(this.host.nativeElement, { childList: true, subtree: true });
+    this.observer.observe(this.host.nativeElement, {
+      childList: true, subtree: true, attributes: true, attributeFilter: ['data-page-number'],
+    });
     this.sync(true);
   }
 

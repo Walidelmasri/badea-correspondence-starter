@@ -234,17 +234,35 @@
 
             @if (activeAttachment(); as attachment) {
                 <section class="pdf-stage">
+                  @if (attachment.src; as pdfSrc) {
                     <app-pdf-workspace
-                        [src]="attachment.src"
+                        [src]="pdfSrc"
                         [filename]="attachment.filename"
                         [documentKey]="attachment.id"
                         [allowPenColors]="true"
+                        [allowSignaturePlacement]="true"
+                        [signatureOptionsLoading]="signatureSlotsLoading()"
+                        (refreshSignatureOptions)="reloadSignatureSlots()"
                         [signatureOptions]="signatureSlotStatuses()"
                         [signaturePlacements]="activePdfSignaturePlacements()"
                         (signaturePlaced)="onPdfSignaturePlaced($event)"
                         (signatureChanged)="onPdfSignatureChanged($event)"
                         (inkStateChanged)="onPdfInkStateChanged()"
                     />
+                  } @else if (activePdfLoadStatus() === 'error') {
+                    <div role="alert">
+                      <p>{{ translation.language() === 'ar'
+                          ? 'تعذر تحميل ملف PDF المحدد.'
+                          : 'Could not load the selected PDF.' }}</p>
+                      <button type="button" (click)="retryPdfAttachment()">
+                        {{ translation.language() === 'ar' ? 'إعادة المحاولة' : 'Retry PDF' }}
+                      </button>
+                    </div>
+                  } @else {
+                    <p role="status">{{ translation.language() === 'ar'
+                        ? 'جارٍ تحميل ملف PDF المحدد...'
+                        : 'Loading selected PDF...' }}</p>
+                  }
                 </section>
                 @if (pdfSignaturePlacements().length) {
                   <section class="pdf-signature-list" [attr.aria-label]="translation.language() === 'ar' ? 'التواقيع على ملفات PDF' : 'PDF signatures'">
@@ -572,8 +590,8 @@
                   </button>
                 </div>
                 <p>{{ translation.language() === 'ar'
-                  ? 'اختر أحد التوقيعين المحفوظين لاستخدامه في ورقة الإجراء الخاصة بهذه المراسلة.'
-                  : 'Choose a saved signature for this correspondence action sheet.' }}</p>
+                  ? 'اختر أحد التوقيعات الثلاثة المحفوظة لاستخدامه في ورقة الإجراء الخاصة بهذه المراسلة.'
+                  : 'Choose one of the three saved signatures for this correspondence action sheet.' }}</p>
                 <div class="signature-selection-options">
                   @for (signature of signatureSlotStatuses(); track signature.slot) {
                     <button type="button" [disabled]="!signature.configured || !signature.previewDataUrl"

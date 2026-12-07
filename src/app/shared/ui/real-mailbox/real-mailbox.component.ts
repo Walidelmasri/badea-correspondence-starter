@@ -501,6 +501,14 @@ export class RealMailboxComponent implements OnInit {
     && this.session.effectiveRole() === 'PRESIDENT');
 
   ngOnInit(): void {
+    // Start loading the President Review route while the President is in Inbox,
+    // not after Open President Review is clicked. This only fetches frontend
+    // code; authentication and backend authorization remain unchanged.
+    if (this.box() === 'inbox' && this.session.effectiveRole() === 'PRESIDENT') {
+      void import('../../../features/president-review/presentation/president-review-page.component')
+        .catch(() => undefined);
+    }
+
     // The directory is display-only; a temporary directory failure must not
     // block authenticated mailbox access or document preview.
     void this.loadDepartments();

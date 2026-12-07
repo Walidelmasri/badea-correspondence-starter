@@ -107,17 +107,31 @@
       </div>
     }
 
-  @if (signatureOptions().length) {
+  @if (showSignatureTool()) {
     <div class="pdf-toolbar__signature" style="position: relative">
       <button class="pdf-toolbar__tool" type="button"
         [class.pdf-toolbar__tool--active]="activeSignatureSlot() !== null"
         [attr.aria-pressed]="activeSignatureSlot() !== null"
         [attr.aria-expanded]="signatureMenuOpen()"
+        [attr.aria-label]="translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature'"
+        [title]="translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature'"
         (click)="signatureMenuOpen.update(open => !open)">
-        {{ translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature' }}
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 17c3-6 5-9 8-9 2 0 2 3 4 3 1 0 2-1 4-3" />
+          <path d="M4 20h16" />
+        </svg>
+        <span>{{ translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature' }}</span>
       </button>
       @if (signatureMenuOpen()) {
         <div class="pdf-toolbar__menu" style="position: absolute; inset-inline-start: auto; inset-inline-end: 0; z-index: 120" role="group">
+          @if (!signatureOptions().length) {
+            <button class="pdf-toolbar__menu-item" type="button" [disabled]="signatureLoading()"
+              (click)="refreshSignatures.emit(); signatureMenuOpen.set(false)">
+              {{ signatureLoading()
+                ? (translation.language() === 'ar' ? 'جار تحميل التوقيعات…' : 'Loading signatures…')
+                : (translation.language() === 'ar' ? 'إعادة تحميل التوقيعات' : 'Reload signatures') }}
+            </button>
+          }
           @for (signature of signatureOptions(); track signature.slot) {
             <button type="button" class="pdf-toolbar__menu-item"
               [disabled]="!signature.configured || !signature.previewDataUrl || !signature.slot"

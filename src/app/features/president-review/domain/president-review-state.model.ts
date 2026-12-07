@@ -49,6 +49,18 @@ export interface PresidentReviewPdfInkDocument {
   readonly strokes: readonly InkStroke[];
 }
 
+/** Update only the edited attachment; unopened PDF ink must remain untouched. */
+export function updatePresidentReviewPdfInk(
+  documents: readonly PresidentReviewPdfInkDocument[],
+  documentKey: string,
+  strokes: readonly InkStroke[],
+): readonly PresidentReviewPdfInkDocument[] {
+  return [
+    ...documents.filter(document => document.documentKey !== documentKey),
+    ...(strokes.length ? [{ documentKey, strokes }] : []),
+  ];
+}
+
 /**
  * Versioned, JSON-serializable state for an editable President Review.
  * Workflow routing, authorization and revisions are owned by the backend.

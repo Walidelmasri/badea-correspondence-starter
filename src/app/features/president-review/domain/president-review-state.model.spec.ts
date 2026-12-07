@@ -8,6 +8,7 @@ import {
   createEmptyPresidentReviewDraftState,
   normalizePresidentReviewDraftState,
   PresidentReviewDraftState,
+  updatePresidentReviewPdfInk,
 } from './president-review-state.model';
 
 describe('PresidentReviewDraftState', () => {
@@ -79,6 +80,23 @@ describe('PresidentReviewDraftState', () => {
       pdfSignaturePlacements: resized }).pdfSignaturePlacements).toEqual(resized);
     expect(normalizePresidentReviewDraftState({ schemaVersion: 1,
       pdfSignaturePlacements: [{ ...positions[0], width: 2 }] }).pdfSignaturePlacements).toEqual([]);
+  });
+
+  it('preserves unopened PDF annotations when ink is edited or erased on another attachment', () => {
+    const firstStroke = { id: 'first-stroke', tool: 'pen' as const, pageNumber: 1,
+      points: [{ x: .1, y: .2, pressure: .5 }] };
+    const secondStroke = { id: 'second-stroke', tool: 'pen' as const, pageNumber: 3,
+      points: [{ x: .3, y: .4, pressure: .5 }] };
+    const existing = [
+      { documentKey: 'pdf-a', strokes: [firstStroke] },
+      { documentKey: 'pdf-b', strokes: [secondStroke] },
+    ];
+    const updated = updatePresidentReviewPdfInk(existing, 'pdf-a', [firstStroke]);
+    expect(updated.find(document => document.documentKey === 'pdf-b')?.strokes)
+      .toEqual([secondStroke]);
+    const erased = updatePresidentReviewPdfInk(updated, 'pdf-a', []);
+    expect(erased).toEqual([{ documentKey: 'pdf-b', strokes: [secondStroke] }]);
+    expect(existing).toHaveLength(2);
   });
 
   it('round-trips pen colors without changing legacy strokes', () => {
