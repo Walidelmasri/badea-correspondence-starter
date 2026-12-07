@@ -30,6 +30,15 @@ class PresidentPdfSignaturePlacementTest {
         assertThrows(IllegalArgumentException.class, () -> new PresidentPdfSignaturePlacement(
                 "pdf",1,.5f,.5f,1,1,Float.NaN));
     }
+    @Test void frozenPlacementRoundTripPreservesResizingAndLegacyDefault() {
+        var resized = new PresidentPdfSignaturePlacement("document-1", 2, .35f, .65f, 3, 9, .41f);
+        assertEquals(resized, PresidentPdfSignaturePlacement.fromJson(resized.toJson()));
+        var legacy = new org.json.JSONObject(resized.toJson().toString());
+        legacy.remove("width");
+        assertEquals(PresidentPdfSignaturePlacement.DEFAULT_WIDTH,
+                PresidentPdfSignaturePlacement.fromJson(legacy).width(), .0001f);
+    }
+
     @Test void rejectsInvalidCoordinatesAndUnknownSlot() {
         assertThrows(IllegalArgumentException.class, () ->
                 new PresidentPdfSignaturePlacement("pdf",1,2f,.1f,1,1));

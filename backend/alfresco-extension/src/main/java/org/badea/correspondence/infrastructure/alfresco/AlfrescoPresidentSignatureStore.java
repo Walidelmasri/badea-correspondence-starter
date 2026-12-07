@@ -279,10 +279,7 @@ public final class AlfrescoPresidentSignatureStore implements PresidentSignature
             List<PresidentPdfSignaturePlacement.Resolved> resolved = new ArrayList<>();
             for (int i = 0; i < positions.length(); i++) {
                 JSONObject position = positions.getJSONObject(i);
-                PresidentPdfSignaturePlacement placement = new PresidentPdfSignaturePlacement(
-                        position.getString("documentKey"), position.getInt("pageNumber"),
-                        (float) position.getDouble("x"), (float) position.getDouble("y"),
-                        position.getInt("slot"), position.getLong("revision"));
+                PresidentPdfSignaturePlacement placement = PresidentPdfSignaturePlacement.fromJson(position);
                 JSONObject saved = drawings.getJSONObject(Integer.toString(placement.slot()));
                 if (saved.getLong("revision") != placement.signatureRevision()) {
                     throw new CorrespondenceRepositoryException("Frozen PDF signature revision mismatch");

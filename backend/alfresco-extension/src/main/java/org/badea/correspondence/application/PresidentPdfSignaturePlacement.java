@@ -42,12 +42,16 @@ public record PresidentPdfSignaturePlacement(String documentKey, int pageNumber,
         List<PresidentPdfSignaturePlacement> placements = new ArrayList<>();
         for (int i = 0; i < input.length(); i++) {
             JSONObject json = input.getJSONObject(i);
-            placements.add(new PresidentPdfSignaturePlacement(json.getString("documentKey"),
-                    json.getInt("pageNumber"), (float) json.getDouble("x"),
-                    (float) json.getDouble("y"), json.getInt("slot"), json.getLong("revision"),
-                    (float) json.optDouble("width", DEFAULT_WIDTH)));
+            placements.add(fromJson(json));
         }
         return List.copyOf(placements);
+    }
+
+    public static PresidentPdfSignaturePlacement fromJson(JSONObject json) {
+        return new PresidentPdfSignaturePlacement(json.getString("documentKey"),
+                json.getInt("pageNumber"), (float) json.getDouble("x"),
+                (float) json.getDouble("y"), json.getInt("slot"), json.getLong("revision"),
+                (float) json.optDouble("width", DEFAULT_WIDTH));
     }
 
     public JSONObject toJson() {
