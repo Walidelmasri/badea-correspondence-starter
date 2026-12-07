@@ -28,6 +28,7 @@ describe('PresidentReviewDraftState', () => {
         pages: [{ id: 'explanation-page-1', strokes: [] }],
       },
       pdfInkDocuments: [],
+      pdfSignaturePlacements: [],
       selectedSignatureSlot: null,
       selectedSignatureRevision: null,
     } satisfies PresidentReviewDraftState);
@@ -62,6 +63,22 @@ describe('PresidentReviewDraftState', () => {
     });
     expect(invalid.selectedSignatureSlot).toBeNull();
     expect(invalid.selectedSignatureRevision).toBeNull();
+  });
+
+  it('round-trips PDF signature placements for a third saved signature', () => {
+    const positions = [{ documentKey: 'pdf-1', pageNumber: 2, x: .4, y: .6, slot: 3, revision: 8 }];
+    const state = normalizePresidentReviewDraftState({ schemaVersion: 1,
+      selectedSignatureSlot: 3, selectedSignatureRevision: 8, pdfSignaturePlacements: positions });
+    expect(state.selectedSignatureSlot).toBe(3);
+    expect(state.pdfSignaturePlacements).toEqual(positions);
+    expect(normalizePresidentReviewDraftState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    expect(normalizePresidentReviewDraftState({ schemaVersion: 1,
+      pdfSignaturePlacements: [{ ...positions[0], x: 5 }] }).pdfSignaturePlacements).toEqual([]);
+    const resized = [{ ...positions[0], width: 0.41 }];
+    expect(normalizePresidentReviewDraftState({ schemaVersion: 1,
+      pdfSignaturePlacements: resized }).pdfSignaturePlacements).toEqual(resized);
+    expect(normalizePresidentReviewDraftState({ schemaVersion: 1,
+      pdfSignaturePlacements: [{ ...positions[0], width: 2 }] }).pdfSignaturePlacements).toEqual([]);
   });
 
   it('round-trips pen colors without changing legacy strokes', () => {

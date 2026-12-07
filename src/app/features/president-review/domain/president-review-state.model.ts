@@ -34,6 +34,16 @@ export type PresidentReviewRequiredActionCode =
   | 'return-later'
   | 'other';
 
+export interface PresidentPdfSignaturePlacement {
+  readonly documentKey: string;
+  readonly pageNumber: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width?: number;
+  readonly slot: 1 | 2 | 3;
+  readonly revision: number;
+}
+
 export interface PresidentReviewPdfInkDocument {
   readonly documentKey: string;
   readonly strokes: readonly InkStroke[];
@@ -55,7 +65,8 @@ export interface PresidentReviewDraftState {
   readonly typedExplanation: string;
   readonly explanationInkDocument: PresidentExplanationInkDocument;
   readonly pdfInkDocuments: readonly PresidentReviewPdfInkDocument[];
-  readonly selectedSignatureSlot?: 1 | 2 | null;
+  readonly pdfSignaturePlacements?: readonly PresidentPdfSignaturePlacement[];
+  readonly selectedSignatureSlot?: 1 | 2 | 3 | null;
   readonly selectedSignatureRevision?: number | null;
 }
 
@@ -91,6 +102,7 @@ export function createEmptyPresidentReviewDraftState():
     explanationInkDocument:
       createEmptyPresidentExplanationInkDocument(),
     pdfInkDocuments: [],
+    pdfSignaturePlacements: [],
     selectedSignatureSlot: null,
     selectedSignatureRevision: null,
   };
@@ -127,13 +139,30 @@ export function normalizePresidentReviewDraftState(
       empty.explanationInkDocument,
     ),
     pdfInkDocuments: normalizePdfInkDocuments(value['pdfInkDocuments']),
-    selectedSignatureSlot: value['selectedSignatureSlot'] === 1 || value['selectedSignatureSlot'] === 2
+    pdfSignaturePlacements: normalizePdfSignaturePlacements(value['pdfSignaturePlacements']),
+    selectedSignatureSlot: value['selectedSignatureSlot'] === 1 || value['selectedSignatureSlot'] === 2 || value['selectedSignatureSlot'] === 3
       ? value['selectedSignatureSlot'] : null,
-    selectedSignatureRevision: (value['selectedSignatureSlot'] === 1 || value['selectedSignatureSlot'] === 2) &&
+    selectedSignatureRevision: (value['selectedSignatureSlot'] === 1 || value['selectedSignatureSlot'] === 2 || value['selectedSignatureSlot'] === 3) &&
       typeof value['selectedSignatureRevision'] === 'number' &&
       Number.isSafeInteger(value['selectedSignatureRevision']) && value['selectedSignatureRevision'] > 0
         ? value['selectedSignatureRevision'] : null,
   };
+}
+
+export function normalizePdfSignaturePlacements(value: unknown): readonly PresidentPdfSignaturePlacement[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 31).filter((item): item is PresidentPdfSignaturePlacement =>
+    isRecord(item) && typeof item['documentKey'] === 'string' && item['documentKey'].length > 0 &&
+    item['documentKey'].length <= 128 && Number.isInteger(item['pageNumber']) &&
+    (item['pageNumber'] as number) >= 1 && (item['pageNumber'] as number) <= 1000 &&
+    typeof item['x'] === 'number' && Number.isFinite(item['x']) && item['x'] >= 0 && item['x'] <= 1 &&
+    typeof item['y'] === 'number' && Number.isFinite(item['y']) && item['y'] >= 0 && item['y'] <= 1 &&
+    (item['width'] === undefined ||
+      (typeof item['width'] === 'number' && Number.isFinite(item['width']) &&
+       item['width'] >= 0.10 && item['width'] <= 0.60)) &&
+    (item['slot'] === 1 || item['slot'] === 2 || item['slot'] === 3) &&
+    Number.isSafeInteger(item['revision']) && (item['revision'] as number) >= 1,
+  ).slice(0, 30);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

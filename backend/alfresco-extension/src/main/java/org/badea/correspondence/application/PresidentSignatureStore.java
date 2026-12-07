@@ -35,6 +35,15 @@ public interface PresidentSignatureStore {
     }
     default List<AuditEntry> audit(int slot) { return List.of(); }
 
+    /** Freeze independently placed PDF signatures in the same authenticated review transaction. */
+    default void freezePdfPlacements(String correspondenceId, String actorEmployeeId, long reviewRevision,
+            List<PresidentPdfSignaturePlacement> placements) {
+        if (!placements.isEmpty()) throw new UnsupportedOperationException("PDF signature freezing unavailable");
+    }
+
+    default List<PresidentPdfSignaturePlacement.Resolved> loadPdfPlacements(
+            String correspondenceId, long reviewRevision) { return List.of(); }
+
     /** Called inside the authenticated President SEND_TO_OFFICE transaction, never on autosave. */
     default void freezeForReview(String correspondenceId, String actorEmployeeId,
             long reviewRevision, int slot, long signatureRevision) {

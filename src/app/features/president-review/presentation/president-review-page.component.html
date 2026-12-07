@@ -239,9 +239,25 @@
                         [filename]="attachment.filename"
                         [documentKey]="attachment.id"
                         [allowPenColors]="true"
+                        [signatureOptions]="signatureSlotStatuses()"
+                        [signaturePlacements]="activePdfSignaturePlacements()"
+                        (signaturePlaced)="onPdfSignaturePlaced($event)"
+                        (signatureChanged)="onPdfSignatureChanged($event)"
                         (inkStateChanged)="onPdfInkStateChanged()"
                     />
                 </section>
+                @if (pdfSignaturePlacements().length) {
+                  <section class="pdf-signature-list" [attr.aria-label]="translation.language() === 'ar' ? 'التواقيع على ملفات PDF' : 'PDF signatures'">
+                    <strong>{{ translation.language() === 'ar' ? 'التواقيع المضافة إلى المرفقات' : 'Signatures placed on attachments' }}</strong>
+                    @for (placement of pdfSignaturePlacements(); track $index) {
+                      <div class="pdf-signature-row">
+                        <span>{{ pdfSignatureFileName(placement.documentKey) }} · {{ translation.language() === 'ar' ? 'الصفحة' : 'Page' }} {{ placement.pageNumber }}
+                          · {{ translation.language() === 'ar' ? 'التوقيع' : 'Signature' }} {{ placement.slot }}</span>
+                        <button type="button" (click)="removePdfSignature($index)">{{ translation.language() === 'ar' ? 'إزالة' : 'Remove' }}</button>
+                      </div>
+                    }
+                  </section>
+                }
             }
 
             <section class="explanation-card">
@@ -562,7 +578,7 @@
                   @for (signature of signatureSlotStatuses(); track signature.slot) {
                     <button type="button" [disabled]="!signature.configured || !signature.previewDataUrl"
                       [class.selected]="selectedSignatureSlot() === signature.slot && selectedSignatureRevision() === signature.revision"
-                      (click)="chooseSignatureSlot(signature.slot === 2 ? 2 : 1)">
+                      (click)="chooseSignatureSlot(signature.slot === 3 ? 3 : signature.slot === 2 ? 2 : 1)">
                       {{ translation.language() === 'ar' ? 'التوقيع ' + signature.slot : 'Signature ' + signature.slot }}
                       @if (signature.previewDataUrl) { <img [src]="signature.previewDataUrl" alt="" /> }
                     </button>

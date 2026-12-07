@@ -227,7 +227,12 @@ public final class PdfBoxOfficeActionSheetRenderer implements OfficeActionSheetR
         canvas.saveGraphicsState();
         canvas.setLineWidth(1.5f);
         canvas.setLineCapStyle(1);
-        canvas.setStrokingColor(0.07f,0.13f,0.18f);
+        switch (signature.color() == null ? "legacy" : signature.color()) {
+            case "black" -> canvas.setStrokingColor(17f/255f,17f/255f,17f/255f);
+            case "blue" -> canvas.setStrokingColor(37f/255f,99f/255f,235f/255f);
+            case "red" -> canvas.setStrokingColor(220f/255f,38f/255f,38f/255f);
+            default -> canvas.setStrokingColor(0.07f,0.13f,0.18f);
+        }
         for (var stroke : signature.strokes()) {
             boolean first = true;
             for (var p : stroke) {

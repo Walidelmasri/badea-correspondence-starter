@@ -96,8 +96,8 @@ public final class PresidentSignatureWebScript extends AbstractWebScript {
     }
 
     private static int readSlot(String raw) {
-        if (!"1".equals(raw) && !"2".equals(raw)) {
-            throw new IllegalArgumentException("Signature slot must be 1 or 2");
+        if (!"1".equals(raw) && !"2".equals(raw) && !"3".equals(raw)) {
+            throw new IllegalArgumentException("Signature slot must be 1, 2 or 3");
         }
         return Integer.parseInt(raw);
     }
@@ -108,7 +108,12 @@ public final class PresidentSignatureWebScript extends AbstractWebScript {
         Graphics2D graphics = image.createGraphics();
         try {
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            graphics.setColor(new Color(20, 46, 57));
+            graphics.setColor(switch (signature.color() == null ? "legacy" : signature.color()) {
+                case "black" -> new Color(17, 17, 17);
+                case "blue" -> new Color(37, 99, 235);
+                case "red" -> new Color(220, 38, 38);
+                default -> new Color(20, 46, 57);
+            });
             graphics.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             for (var stroke : signature.strokes()) {
                 var path = new java.awt.geom.Path2D.Float();

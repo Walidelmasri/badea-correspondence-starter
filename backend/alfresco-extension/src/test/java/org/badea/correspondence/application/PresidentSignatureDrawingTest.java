@@ -14,6 +14,18 @@ class PresidentSignatureDrawingTest {
         assertEquals(4, drawing.strokes().getFirst().size());
     }
 
+    @Test void threeColorsRoundTripAndLegacyStaysUnmodified() {
+        for (String color : List.of("black", "blue", "red")) {
+            var drawing = PresidentSignatureDrawing.fromJson(GOOD.replace("\"strokes\"", "\"color\":\"" + color + "\",\"strokes\""));
+            assertEquals(color, drawing.color());
+            assertEquals(drawing, PresidentSignatureDrawing.fromJson(drawing.toJson()));
+        }
+        assertNull(PresidentSignatureDrawing.fromJson(GOOD).color());
+        assertFalse(PresidentSignatureDrawing.fromJson(GOOD).toJson().contains("color"));
+        assertThrows(IllegalArgumentException.class, () -> PresidentSignatureDrawing.fromJson(
+                GOOD.replace("\"strokes\"", "\"color\":\"green\",\"strokes\"")));
+    }
+
     @Test void rejectsInvalidOrOutOfRangeCoordinates() {
         assertThrows(IllegalArgumentException.class, () -> PresidentSignatureDrawing.fromJson(
                 "{\"schemaVersion\":1,\"strokes\":[[[0,0],[2,0],[0.5,0.5],[0.6,0.8]]]}"));

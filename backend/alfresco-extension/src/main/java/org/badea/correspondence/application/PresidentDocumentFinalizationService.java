@@ -53,6 +53,7 @@ public final class PresidentDocumentFinalizationService implements PresidentDocu
         if (snapshot.isEmpty()) return;
         PresidentReviewState revision = snapshot.get();
         PresidentInkReview ink = parser.parse(revision.json());
+        List<PresidentPdfSignaturePlacement> positions = PresidentPdfSignaturePlacement.parse(revision.json());
         // Freeze the exact chosen drawing and revision in the SAME required
         // transaction as the President's final PDFs and SEND_TO_OFFICE transition.
         // This prevents later slot edits from changing an official action sheet.
@@ -60,7 +61,7 @@ public final class PresidentDocumentFinalizationService implements PresidentDocu
         if (signedReview.has("selectedSignatureSlot") && !signedReview.isNull("selectedSignatureSlot")) {
             int slot = signedReview.getInt("selectedSignatureSlot");
             long signatureRevision = signedReview.getLong("selectedSignatureRevision");
-            if ((slot != 1 && slot != 2) || signatureRevision < 1) {
+            if ((slot < 1 || slot > 3) || signatureRevision < 1) {
                 throw new IllegalArgumentException("Invalid selected presidential signature");
             }
             if (signatures == null) throw new IllegalStateException("Signature storage unavailable");
@@ -70,13 +71,26 @@ public final class PresidentDocumentFinalizationService implements PresidentDocu
         var original = details.findByTechnicalId(command.technicalId()).documents();
         Set<String> known = new HashSet<>();
         for (CorrespondenceDocument document : original) known.add(document.nodeId());
-        if (!known.containsAll(ink.documentStrokes().keySet())) {
+        if (!known.containsAll(ink.documentStrokes().keySet())
+                || positions.stream().anyMatch(p -> !known.contains(p.documentKey()))) {
             throw new IllegalArgumentException("Review references an attachment outside this correspondence");
+        }
+        if (!positions.isEmpty()) {
+            if (signatures == null) throw new IllegalStateException("Signature storage unavailable");
+            signatures.freezePdfPlacements(command.technicalId(), command.actorEmployeeId().value(),
+                    revision.revision(), positions);
+        }
+        List<PresidentPdfSignaturePlacement.Resolved> resolved = positions.isEmpty()
+                ? List.of() : signatures.loadPdfPlacements(command.technicalId(), revision.revision());
+        if (!resolved.stream().map(PresidentPdfSignaturePlacement.Resolved::placement).toList().equals(positions)) {
+            throw new IllegalStateException("Frozen PDF signatures do not match the saved review");
         }
         for (CorrespondenceDocument document : original) {
             List<PresidentInkReview.Stroke> strokes =
                     ink.documentStrokes().getOrDefault(document.nodeId(), List.of());
-            if (strokes.isEmpty()) continue;
+            List<PresidentPdfSignaturePlacement.Resolved> stamps = resolved.stream()
+                    .filter(p -> p.placement().documentKey().equals(document.nodeId())).toList();
+            if (strokes.isEmpty() && stamps.isEmpty()) continue;
             if (!"application/pdf".equals(document.mimeType()) || document.sizeBytes() > MAX_SOURCE_BYTES) {
                 throw new IllegalArgumentException("Unsupported PDF attachment for finalization");
             }
@@ -92,7 +106,9 @@ public final class PresidentDocumentFinalizationService implements PresidentDocu
             if (source.length > MAX_SOURCE_BYTES) {
                 throw new IllegalArgumentException("PDF exceeds finalization size limit");
             }
-            byte[] flattened = renderer.annotate(source, strokes);
+            byte[] flattened = stamps.isEmpty()
+                    ? renderer.annotate(source, strokes)
+                    : renderer.annotateWithSignatures(source, strokes, stamps);
             generated.save(command.technicalId(), revision.revision(), ANNOTATED,
                     document.nodeId(), "annotated-" + document.nodeId() + ".pdf",
                     flattened, command.actorEmployeeId());

@@ -106,6 +106,32 @@
         }
       </div>
     }
+
+  @if (signatureOptions().length) {
+    <div class="pdf-toolbar__signature" style="position: relative">
+      <button class="pdf-toolbar__tool" type="button"
+        [class.pdf-toolbar__tool--active]="activeSignatureSlot() !== null"
+        [attr.aria-pressed]="activeSignatureSlot() !== null"
+        [attr.aria-expanded]="signatureMenuOpen()"
+        (click)="signatureMenuOpen.update(open => !open)">
+        {{ translation.language() === 'ar' ? 'إضافة توقيع' : 'Add Signature' }}
+      </button>
+      @if (signatureMenuOpen()) {
+        <div class="pdf-toolbar__menu" style="position: absolute; inset-inline-start: auto; inset-inline-end: 0; z-index: 120" role="group">
+          @for (signature of signatureOptions(); track signature.slot) {
+            <button type="button" class="pdf-toolbar__menu-item"
+              [disabled]="!signature.configured || !signature.previewDataUrl || !signature.slot"
+              (click)="chooseSignature(signature.slot === 3 ? 3 : signature.slot === 2 ? 2 : 1)">
+              {{ translation.language() === 'ar' ? 'التوقيع ' : 'Signature ' }}{{ signature.slot }}
+            </button>
+          }
+          <button class="pdf-toolbar__menu-item" type="button" (click)="selectSignature.emit(null); signatureMenuOpen.set(false)">
+            {{ translation.language() === 'ar' ? 'إلغاء' : 'Cancel' }}
+          </button>
+        </div>
+      }
+    </div>
+  }
   </div>
 
   <div class="pdf-toolbar__group pdf-toolbar__group--actions">

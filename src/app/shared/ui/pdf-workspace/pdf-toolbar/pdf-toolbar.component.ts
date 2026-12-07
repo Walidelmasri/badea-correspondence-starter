@@ -14,6 +14,7 @@ import {
 
 import { TranslationService } from '../../../../core/i18n/translation.service';
 import { PenInkColor, PEN_INK_COLOR_HEX } from '../../../annotation/domain/ink.model';
+import { PdfSignatureOption, PresidentSignatureSlot } from '../../../annotation/pdf/pdf-signature-placement.directive';
 
 export type PdfEditorTool =
   | 'highlight'
@@ -52,6 +53,15 @@ export class PdfToolbarComponent {
 
   readonly activeTool =
     input<PdfEditorTool | null>(null);
+
+  readonly signatureOptions = input<readonly PdfSignatureOption[]>([]);
+  readonly activeSignatureSlot = input<PresidentSignatureSlot | null>(null);
+  readonly selectSignature = output<PresidentSignatureSlot | null>();
+  readonly signatureMenuOpen = signal(false);
+  chooseSignature(slot: PresidentSignatureSlot): void {
+    this.signatureMenuOpen.set(false);
+    this.selectSignature.emit(slot);
+  }
 
   readonly allowPenColors = input(false);
   readonly penColor = input<PenInkColor>('black');

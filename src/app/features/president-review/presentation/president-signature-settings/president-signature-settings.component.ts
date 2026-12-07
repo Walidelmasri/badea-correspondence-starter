@@ -5,6 +5,7 @@ import {
   PresidentSignatureStatus,
 } from '../../../../shared/data-access/correspondence-api.service';
 import { TranslationService } from '../../../../core/i18n/translation.service';
+import { PEN_INK_COLOR_HEX, PenInkColor } from '../../../../shared/annotation/domain/ink.model';
 
 type Coord = readonly [number, number];
 type Stroke = Coord[];
@@ -34,6 +35,8 @@ type Stroke = Coord[];
               [disabled]="saving()" (click)="chooseSlot(1)">{{ ar() ? 'التوقيع ١' : 'Signature 1' }}</button>
             <button type="button" [class.signature-slot-active]="selectedSlot() === 2"
               [disabled]="saving()" (click)="chooseSlot(2)">{{ ar() ? 'التوقيع ٢' : 'Signature 2' }}</button>
+            <button type="button" [class.signature-slot-active]="selectedSlot() === 3"
+              [disabled]="saving()" (click)="chooseSlot(3)">{{ ar() ? 'التوقيع ٣' : 'Signature 3' }}</button>
           </div>
           <p class="signature-note">{{ ar()
             ? 'يُستخدم التوقيع المحفوظ في أوراق الإجراء الجديدة بعد اعتماد المراجعة. لا تتغير المستندات السابقة.'
@@ -82,6 +85,15 @@ type Stroke = Coord[];
               <p class="signature-state">{{ status()!.configured
                 ? (ar() ? 'ارسم توقيعاً جديداً لاستبدال الحالي' : 'Draw a replacement signature')
                 : (ar() ? 'لم يُحفظ توقيع بعد. ارسم توقيعك أدناه.' : 'No saved signature. Draw your signature below.') }}</p>
+              <div class="signature-colors" role="group" [attr.aria-label]="ar() ? 'لون التوقيع' : 'Signature color'">
+                @for (color of signatureColors; track color) {
+                  <button type="button" class="signature-color" [disabled]="saving()"
+                    [class.signature-color--selected]="selectedColor() === color"
+                    [style.background-color]="colorHex[color]" [attr.aria-pressed]="selectedColor() === color"
+                    [attr.aria-label]="colorLabel(color)" [title]="colorLabel(color)"
+                    (click)="selectColor(color)"></button>
+                }
+              </div>
               <canvas #pad width="520" height="135"
                 (pointerdown)="start($event)" (pointermove)="move($event)"
                 (pointerup)="finish($event)" (pointercancel)="finish($event)"
@@ -156,6 +168,9 @@ type Stroke = Coord[];
     .signature-slots { display:flex; gap:8px; margin-top:14px; }
     .signature-slots button { flex:1; }
     .signature-slot-active { background:#164435; color:white; border-color:#164435; }
+    .signature-colors { display: flex; gap: 12px; align-items: center; margin: 12px 0; }
+    .signature-color { width: 30px; height: 30px; min-width: 30px; border-radius: 50%; padding: 0; border: 2px solid #c5d4cf; }
+    .signature-color--selected { outline: 2px solid #164435; outline-offset: 3px; }
     .signature-audit { margin-top:16px; border-top:1px solid #d7e6df; padding-top:10px; }
     .signature-audit p { margin:6px 0; font-size:.72rem; color:#526c62; }
     @media (max-width: 600px) { .signature-panel--modal { width: 95vw; padding: 14px; } }
@@ -174,7 +189,36 @@ export class PresidentSignatureSettingsComponent {
   readonly consented = signal(false);
   readonly feedback = signal('');
   readonly status = signal<PresidentSignatureStatus | null>(null);
-  readonly selectedSlot = signal<1 | 2>(1);
+  readonly selectedSlot = signal<1 | 2 | 3>(1);
+  readonly signatureColors = ['black', 'blue', 'red'] as const;
+  readonly colorHex = PEN_INK_COLOR_HEX;
+  readonly selectedColor = signal<PenInkColor>('black');
+  colorLabel(color: PenInkColor): string {
+    return ({black: this.ar() ? 'أسود' : 'Black', blue: this.ar() ? 'أزرق' : 'Blue',
+      red: this.ar() ? 'أحمر' : 'Red'})[color];
+  }
+  selectColor(color: PenInkColor): void {
+    if (this.saving() || !this.editing()) return;
+    this.selectedColor.set(color);
+    this.redraw();
+  }
+  private redraw(): void {
+    const canvas = this.pad?.nativeElement;
+    const ctx = canvas?.getContext('2d');
+    if (!ctx || !canvas) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = this.colorHex[this.selectedColor()];
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const stroke of this.strokes) {
+      if (stroke.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0][0] * canvas.width, stroke[0][1] * canvas.height);
+      for (const point of stroke.slice(1)) ctx.lineTo(point[0] * canvas.width, point[1] * canvas.height);
+      ctx.stroke();
+    }
+  }
   readonly strokes: Stroke[] = [];
   private current: Stroke | null = null;
   private loadVersion = 0;
@@ -199,7 +243,7 @@ export class PresidentSignatureSettingsComponent {
     this.clear();
   }
 
-  async chooseSlot(slot: 1 | 2): Promise<void> {
+  async chooseSlot(slot: 1 | 2 | 3): Promise<void> {
     if (this.saving() || slot === this.selectedSlot()) return;
     this.selectedSlot.set(slot);
     this.editing.set(false);
@@ -267,7 +311,7 @@ export class PresidentSignatureSettingsComponent {
     this.current.push(point);
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.beginPath(); ctx.strokeStyle = '#142e39'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.strokeStyle = this.colorHex[this.selectedColor()]; ctx.lineWidth = 2;
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.moveTo(last[0] * canvas.width, last[1] * canvas.height);
       ctx.lineTo(point[0] * canvas.width, point[1] * canvas.height); ctx.stroke();
@@ -297,10 +341,10 @@ export class PresidentSignatureSettingsComponent {
     this.saving.set(true);
     try {
       const result = await firstValueFrom(this.api.registerPresidentSignature({
-        ...(this.selectedSlot() === 2 ? {slot: 2 as const} : {}),
+        ...(this.selectedSlot() !== 1 ? {slot: this.selectedSlot()} : {}),
         expectedRevision: current.revision,
         authorizeReuse: true,
-        drawing: {schemaVersion: 1, strokes: this.strokes.map(s => [...s])},
+        drawing: {schemaVersion: 1, color: this.selectedColor(), strokes: this.strokes.map(s => [...s])},
       }));
       this.status.set(result);
       this.editing.set(false);

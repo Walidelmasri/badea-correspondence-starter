@@ -5,6 +5,9 @@
     [activeTool]="activeTool()"
     [allowPenColors]="allowPenColors()"
     [penColor]="penColor()"
+    [signatureOptions]="signatureOptions()"
+    [activeSignatureSlot]="activeSignatureSlot()"
+    (selectSignature)="selectSignature($event)"
     (selectPenColor)="selectPenColor($event)"
     [canUndo]="canUndo()"
     [canRedo]="canRedo()"
@@ -25,6 +28,14 @@
 <div
   class="pdf-workspace__viewer"
   appPdfInkOverlay
+  appPdfSignaturePlacement
+  [positions]="signaturePlacements()"
+  [options]="signatureOptions()"
+  [editable]="activeTool() === null && activeSignatureSlot() === null"
+  (changed)="onSignatureChanged($event)"
+  [activeSlot]="activeSignatureSlot()"
+  [rotation]="rotation()"
+  (placed)="onSignaturePlaced($event)"
   [documentKey]="documentKey()"
   [inkTool]="inkTool()"
   [inkColor]="allowPenColors() ? penColor() : null"

@@ -49,7 +49,7 @@ class PresidentSignatureFreezeAtHandoffTest {
 
     @Test void invalidSignatureSlotIsNeverSilentlyApplied() {
         when(reviews.find(CASE_ID)).thenReturn(Optional.of(new PresidentReviewState(1,
-                "{\"schemaVersion\":1,\"selectedSignatureSlot\":3,\"selectedSignatureRevision\":2}")));
+                "{\"schemaVersion\":1,\"selectedSignatureSlot\":4,\"selectedSignatureRevision\":2}")));
         assertThrows(IllegalArgumentException.class, () -> service().finalizeSubmission(handoff));
         verifyNoInteractions(generated);
     }

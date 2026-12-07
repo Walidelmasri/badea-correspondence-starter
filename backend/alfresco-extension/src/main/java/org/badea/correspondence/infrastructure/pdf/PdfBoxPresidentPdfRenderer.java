@@ -21,6 +21,12 @@ public final class PdfBoxPresidentPdfRenderer implements PresidentPdfRenderer {
 
     @Override
     public byte[] annotate(byte[] originalPdf, List<PresidentInkReview.Stroke> strokes) {
+        return annotateWithSignatures(originalPdf, strokes, List.of());
+    }
+
+    @Override
+    public byte[] annotateWithSignatures(byte[] originalPdf, List<PresidentInkReview.Stroke> strokes,
+            List<org.badea.correspondence.application.PresidentPdfSignaturePlacement.Resolved> placements) {
         try (PDDocument document = Loader.loadPDF(originalPdf)) {
             if (document.isEncrypted()) {
                 throw new IllegalArgumentException("Encrypted PDF cannot be finalized");
@@ -30,16 +36,25 @@ public final class PdfBoxPresidentPdfRenderer implements PresidentPdfRenderer {
                     throw new IllegalArgumentException("Ink stroke references a nonexistent PDF page");
                 }
             }
+            for (var placement : placements) {
+                if (placement.placement().pageNumber() > document.getNumberOfPages()) {
+                    throw new IllegalArgumentException("Signature references a nonexistent PDF page");
+                }
+            }
             for (int i = 0; i < document.getNumberOfPages(); i++) {
                 List<PresidentInkReview.Stroke> pageStrokes = new ArrayList<>();
                 for (PresidentInkReview.Stroke stroke : strokes) {
                     if (stroke.page() == i + 1) pageStrokes.add(stroke);
                 }
-                if (!pageStrokes.isEmpty()) {
+                final int pageNumber = i + 1;
+                List<org.badea.correspondence.application.PresidentPdfSignaturePlacement.Resolved> pageSignatures =
+                        placements.stream().filter(p -> p.placement().pageNumber() == pageNumber).toList();
+                if (!pageStrokes.isEmpty() || !pageSignatures.isEmpty()) {
                     PDPage page = document.getPage(i);
                     try (PDPageContentStream canvas = new PDPageContentStream(document, page,
                             PDPageContentStream.AppendMode.APPEND, true, true)) {
-                        draw(canvas, page.getCropBox(), pageStrokes);
+                        if (!pageStrokes.isEmpty()) draw(canvas, page.getCropBox(), pageStrokes);
+                        for (var placement : pageSignatures) drawSignature(canvas, page.getCropBox(), placement);
                     }
                 }
             }
@@ -132,6 +147,44 @@ public final class PdfBoxPresidentPdfRenderer implements PresidentPdfRenderer {
             } finally {
                 canvas.restoreGraphicsState();
             }
+        }
+    }
+
+    private static void drawSignature(PDPageContentStream canvas, PDRectangle crop,
+            org.badea.correspondence.application.PresidentPdfSignaturePlacement.Resolved saved) throws IOException {
+        var position = saved.placement();
+        var drawing = saved.drawing();
+        float width = crop.getWidth(), height = crop.getHeight();
+        if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid PDF crop box");
+        float signatureWidth = width * position.width();
+        float signatureHeight = signatureWidth * 135f / 520f;
+        float originX = crop.getLowerLeftX() + Math.max(0, Math.min(position.x() * width - signatureWidth / 2f,
+                width - signatureWidth));
+        float originY = crop.getUpperRightY() - Math.max(signatureHeight,
+                Math.min(position.y() * height + signatureHeight / 2f, height));
+        canvas.saveGraphicsState();
+        try {
+            canvas.setLineCapStyle(1);
+            canvas.setLineJoinStyle(1);
+            canvas.setLineWidth(Math.max(1.5f, Math.min(width, height) * 0.0028f));
+            switch (drawing.color() == null ? "legacy" : drawing.color()) {
+                case "black" -> canvas.setStrokingColor(17f/255f,17f/255f,17f/255f);
+                case "blue" -> canvas.setStrokingColor(37f/255f,99f/255f,235f/255f);
+                case "red" -> canvas.setStrokingColor(220f/255f,38f/255f,38f/255f);
+                default -> canvas.setStrokingColor(20f/255f,46f/255f,57f/255f);
+            }
+            for (var stroke : drawing.strokes()) {
+                boolean first = true;
+                for (var point : stroke) {
+                    float x = originX + point.x() * signatureWidth;
+                    float y = originY + (1f - point.y()) * signatureHeight;
+                    if (first) { canvas.moveTo(x,y); first = false; }
+                    else canvas.lineTo(x,y);
+                }
+                canvas.stroke();
+            }
+        } finally {
+            canvas.restoreGraphicsState();
         }
     }
 

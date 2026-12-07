@@ -61,7 +61,7 @@ describe('President signature popup', () => {
     await component.save();
     expect(api.registerPresidentSignature).toHaveBeenCalledWith({
       expectedRevision: 2, authorizeReuse: true,
-      drawing: {schemaVersion: 1, strokes: [[[0.1, 0.1], [0.3, 0.5], [0.7, 0.8], [0.9, 0.9]]]},
+      drawing: {schemaVersion: 1, color: 'black', strokes: [[[0.1, 0.1], [0.3, 0.5], [0.7, 0.8], [0.9, 0.9]]]},
     });
     expect(component.editing()).toBe(false);
   });
@@ -76,6 +76,20 @@ describe('President signature popup', () => {
     expect(api.deactivatePresidentSignature).toHaveBeenCalledWith(2, 1);
     expect(component.status()?.configured).toBe(false);
   });
+  it('supports a third independent signature slot with red ink', async () => {
+    const {component, api} = create(false);
+    await component.toggle();
+    await component.chooseSlot(3);
+    component.selectColor('red');
+    component.strokes.push([[.1,.1],[.3,.5],[.7,.8],[.9,.9]]);
+    component.consented.set(true);
+    await component.save();
+    expect(api.getPresidentSignatureStatus).toHaveBeenLastCalledWith(3);
+    expect(api.registerPresidentSignature).toHaveBeenCalledWith(expect.objectContaining({
+      slot: 3, drawing: expect.objectContaining({color: 'red'}),
+    }));
+  });
+
   it('can switch to the independent second signature slot', async () => {
     const {component, api} = create(false);
     await component.toggle();

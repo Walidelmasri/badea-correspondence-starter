@@ -40,6 +40,8 @@ import {
   PenInkColor,
 } from '../../annotation/domain/ink.model';
 import { PdfInkOverlayDirective } from '../../annotation/pdf/pdf-ink-overlay.directive';
+import { PdfSignaturePlacementDirective, PdfSignatureOption, PdfSignaturePosition,
+  PdfSignatureLocation, PdfSignatureChange, PresidentSignatureSlot } from '../../annotation/pdf/pdf-signature-placement.directive';
 
 type PdfZoomSetting =
   | 'page-width'
@@ -73,6 +75,7 @@ const PDF_EDITOR_MODE_NONE = 0;
     PdfToolbarComponent,
     PdfPropertiesDialogComponent,
     PdfInkOverlayDirective,
+    PdfSignaturePlacementDirective,
   ],
   templateUrl: './pdf-workspace.component.html',
   styleUrl: './pdf-workspace.component.scss',
@@ -108,6 +111,29 @@ export class PdfWorkspaceComponent implements OnDestroy {
    */
   readonly documentKey =
     input.required<string>();
+
+  readonly signatureOptions = input<readonly PdfSignatureOption[]>([]);
+  readonly signaturePlacements = input<readonly PdfSignaturePosition[]>([]);
+  readonly signaturePlaced = output<PdfSignatureLocation>();
+  readonly signatureChanged = output<PdfSignatureChange>();
+  readonly activeSignatureSlot = signal<PresidentSignatureSlot | null>(null);
+
+  selectSignature(slot: PresidentSignatureSlot | null): void {
+    this.activeTool.set(null);
+    this.pdfViewerService.switchAnnotationEdtorMode(PDF_EDITOR_MODE_NONE);
+    this.activeSignatureSlot.set(slot);
+  }
+
+  onSignaturePlaced(position: PdfSignatureLocation): void {
+    if (this.activeSignatureSlot() !== position.slot) return;
+    this.activeSignatureSlot.set(null);
+    this.signaturePlaced.emit(position);
+  }
+
+  onSignatureChanged(change: PdfSignatureChange): void {
+    if (this.activeSignatureSlot() !== null || this.activeTool() !== null) return;
+    this.signatureChanged.emit(change);
+  }
 
   readonly allowPenColors = input(false);
   readonly penColor = signal<PenInkColor>('black');
@@ -442,6 +468,7 @@ export class PdfWorkspaceComponent implements OnDestroy {
    */
 
   selectPenColor(color: PenInkColor): void {
+    this.activeSignatureSlot.set(null);
     this.penColor.set(color);
     if (this.activeTool() !== 'draw') {
       this.selectTool('draw');
@@ -458,6 +485,7 @@ export class PdfWorkspaceComponent implements OnDestroy {
       return;
     }
 
+    this.activeSignatureSlot.set(null);
     /*
      * Draw and Highlight use our custom canvas.
      *
@@ -487,6 +515,7 @@ export class PdfWorkspaceComponent implements OnDestroy {
 
   onPdfLoaded(): void {
     this.activeTool.set(null);
+    this.activeSignatureSlot.set(null);
 
     this.documentProperties.set(
       null,

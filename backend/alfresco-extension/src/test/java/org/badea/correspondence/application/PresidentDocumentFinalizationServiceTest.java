@@ -37,6 +37,36 @@ class PresidentDocumentFinalizationServiceTest {
                 "President", null, null, null, null);
     }
 
+    @Test void freezesPlacedSignatureBeforeRenderingAndKeepsActionSheetSeparate() {
+        var signatures = mock(PresidentSignatureStore.class);
+        service = new PresidentDocumentFinalizationService(reviews, details, source,
+                renderer, output, new PresidentInkReviewParser(), signatures);
+        when(reviews.find(id)).thenReturn(Optional.of(new PresidentReviewState(8, """
+            {"schemaVersion":1,"pdfSignaturePlacements":[{
+              "documentKey":"22222222-2222-2222-2222-222222222222",
+              "pageNumber":1,"x":0.6,"y":0.4,"slot":3,"revision":2}]}
+            """)));
+        when(details.findByTechnicalId(id)).thenReturn(new CorrespondenceDetails(id,
+                org.badea.correspondence.workflow.CorrespondenceState.WITH_PRESIDENT,
+                "subject", null, null, null, null, "117", "Director", null,
+                List.of(new CorrespondenceDocument(documentId, "input.pdf", "application/pdf", 5))));
+        when(source.openByNodeId(documentId)).thenReturn(new ByteArrayInputStream("%PDF-".getBytes()));
+        var placed = new PresidentPdfSignaturePlacement(documentId, 1, .6f, .4f, 3, 2);
+        var drawing = new PresidentSignatureDrawing(List.of(List.of(
+                new PresidentSignatureDrawing.Point(.1f,.1f),new PresidentSignatureDrawing.Point(.4f,.4f),
+                new PresidentSignatureDrawing.Point(.6f,.6f),new PresidentSignatureDrawing.Point(.9f,.9f))), "red");
+        when(signatures.loadPdfPlacements(id, 8L)).thenReturn(List.of(
+                new PresidentPdfSignaturePlacement.Resolved(placed, drawing)));
+        when(renderer.annotateWithSignatures(any(byte[].class), anyList(), anyList()))
+                .thenReturn("%PDF-signed".getBytes());
+        service.finalizeSubmission(command());
+        verify(signatures).freezePdfPlacements(eq(id), eq("99999"), eq(8L), eq(List.of(placed)));
+        verify(renderer).annotateWithSignatures(any(byte[].class), eq(List.of()), anyList());
+        verify(output).save(eq(id), eq(8L), eq("ANNOTATED_PDF"), eq(documentId),
+                anyString(), any(byte[].class), any(EmployeeId.class));
+        verify(signatures, never()).freezeForReview(anyString(), anyString(), anyLong(), anyInt(), anyLong());
+    }
+
     @Test void noReviewIsValidAndProducesNoFiles() {
         when(reviews.find(id)).thenReturn(Optional.empty());
         service.finalizeSubmission(command());

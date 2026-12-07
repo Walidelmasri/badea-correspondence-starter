@@ -6,7 +6,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Validated, normalized pen strokes; never accepts arbitrary PDF commands or scripts. */
-public record PresidentSignatureDrawing(List<List<Point>> strokes) {
+public record PresidentSignatureDrawing(List<List<Point>> strokes, String color) {
+    // Legacy saved signatures omit color and keep their original dark ink.
+    public PresidentSignatureDrawing(List<List<Point>> strokes) { this(strokes, null); }
+    public static boolean allowedColor(String color) {
+        return color == null || "black".equals(color) || "blue".equals(color) || "red".equals(color);
+    }
+
     public record Point(float x, float y) {
         public Point {
             if (!Float.isFinite(x) || !Float.isFinite(y)
@@ -17,6 +23,7 @@ public record PresidentSignatureDrawing(List<List<Point>> strokes) {
     }
 
     public PresidentSignatureDrawing {
+        if (!allowedColor(color)) throw new IllegalArgumentException("Invalid signature color");
         if (strokes == null || strokes.isEmpty() || strokes.size() > 40) {
             throw new IllegalArgumentException("Signature must have 1 to 40 strokes");
         }
@@ -58,7 +65,8 @@ public record PresidentSignatureDrawing(List<List<Point>> strokes) {
                 }
                 strokes.add(List.copyOf(line));
             }
-            return new PresidentSignatureDrawing(strokes);
+            String color = json.has("color") ? json.getString("color") : null;
+            return new PresidentSignatureDrawing(strokes, color);
         } catch (org.json.JSONException invalid) {
             throw new IllegalArgumentException("Invalid signature drawing", invalid);
         }
@@ -71,6 +79,8 @@ public record PresidentSignatureDrawing(List<List<Point>> strokes) {
             for (Point p : stroke) points.put(new JSONArray().put(p.x()).put(p.y()));
             lines.put(points);
         }
-        return new JSONObject().put("schemaVersion", 1).put("strokes", lines).toString();
+        JSONObject payload = new JSONObject().put("schemaVersion", 1).put("strokes", lines);
+        if (color != null) payload.put("color", color);
+        return payload.toString();
     }
 }

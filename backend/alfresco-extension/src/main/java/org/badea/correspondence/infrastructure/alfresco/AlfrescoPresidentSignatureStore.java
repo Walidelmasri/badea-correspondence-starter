@@ -24,6 +24,8 @@ import org.alfresco.service.cmr.repository.NodeService;
 import org.alfresco.service.cmr.security.PermissionService;
 import org.alfresco.service.namespace.QName;
 import org.badea.correspondence.application.PresidentSignatureDrawing;
+import org.badea.correspondence.application.PresidentPdfSignaturePlacement;
+import org.json.JSONArray;
 import org.badea.correspondence.application.PresidentSignatureStore;
 import org.json.JSONObject;
 
@@ -42,6 +44,7 @@ public final class AlfrescoPresidentSignatureStore implements PresidentSignature
     private static final QName REVIEW_OWNER = q("presidentReviewUpdatedByEmployeeId");
     private static final String SLOT_PREFIX = ".badea-presidential-signature-slot-";
     private static final String FROZEN_PREFIX = ".badea-presidential-review-signature-r";
+    private static final String FROZEN_PDF_PREFIX = ".badea-presidential-review-pdf-signatures-r";
     private final NodeService nodes;
     private final ContentService content;
     private final PermissionService permissions;
@@ -217,6 +220,84 @@ public final class AlfrescoPresidentSignatureStore implements PresidentSignature
         return Optional.of(PresidentSignatureDrawing.fromJson(drawing));
     }
 
+    @Override public void freezePdfPlacements(String technicalId, String actor, long reviewRevision,
+            List<PresidentPdfSignaturePlacement> placements) {
+        if (placements.isEmpty()) return;
+        checkActor(actor, reviewRevision);
+        AuthenticationUtil.runAsSystem(() -> {
+            NodeRef caseNode = correspondence.locate(technicalId);
+            if (!actor.equals(nodes.getProperty(caseNode, REVIEW_OWNER))) {
+                throw new IllegalStateException("President review owner changed");
+            }
+            String name = FROZEN_PDF_PREFIX + reviewRevision;
+            if (nodes.getChildByName(caseNode, ContentModel.ASSOC_CONTAINS, name) != null) {
+                throw new IllegalStateException("PDF signatures already frozen for this review");
+            }
+            JSONObject drawings = new JSONObject();
+            JSONArray positions = new JSONArray();
+            for (PresidentPdfSignaturePlacement placement : placements) {
+                NodeRef slotNode = locateSlot(placement.slot());
+                if (slotNode == null || !statusOf(slotNode).configured()
+                        || revision(slotNode) != placement.signatureRevision()) {
+                    throw new IllegalStateException("Placed signature changed; reload and place again");
+                }
+                String key = Integer.toString(placement.slot());
+                if (!drawings.has(key)) {
+                    String drawing = readDrawing(slotNode).orElseThrow().toJson();
+                    drawings.put(key, new JSONObject().put("revision", placement.signatureRevision())
+                            .put("sha256", hash(drawing)).put("drawing", new JSONObject(drawing)));
+                } else if (drawings.getJSONObject(key).getLong("revision") != placement.signatureRevision()) {
+                    throw new IllegalStateException("Different revisions of one signature used in PDF");
+                }
+                positions.put(placement.toJson());
+            }
+            JSONObject payload = new JSONObject().put("schemaVersion", 1)
+                    .put("reviewRevision", reviewRevision).put("actorEmployeeId", actor)
+                    .put("drawings", drawings).put("placements", positions);
+            NodeRef frozen = newPrivateNode(caseNode, name, TYPE);
+            write(frozen, payload.toString());
+            return null;
+        });
+    }
+
+    @Override public List<PresidentPdfSignaturePlacement.Resolved> loadPdfPlacements(
+            String technicalId, long reviewRevision) {
+        return AuthenticationUtil.runAsSystem(() -> {
+            NodeRef caseNode = correspondence.locate(technicalId);
+            NodeRef frozen = nodes.getChildByName(caseNode, ContentModel.ASSOC_CONTAINS,
+                    FROZEN_PDF_PREFIX + reviewRevision);
+            if (frozen == null) return List.of();
+            ContentReader reader = content.getReader(frozen, ContentModel.PROP_CONTENT);
+            if (reader == null || !reader.exists()) throw new CorrespondenceRepositoryException("Missing PDF signature snapshot");
+            JSONObject json = new JSONObject(reader.getContentString());
+            if (json.getLong("reviewRevision") != reviewRevision
+                    || !Objects.equals(json.getString("actorEmployeeId"), nodes.getProperty(caseNode, REVIEW_OWNER))) {
+                throw new CorrespondenceRepositoryException("PDF signatures do not match approved review");
+            }
+            JSONObject drawings = json.getJSONObject("drawings");
+            JSONArray positions = json.getJSONArray("placements");
+            List<PresidentPdfSignaturePlacement.Resolved> resolved = new ArrayList<>();
+            for (int i = 0; i < positions.length(); i++) {
+                JSONObject position = positions.getJSONObject(i);
+                PresidentPdfSignaturePlacement placement = new PresidentPdfSignaturePlacement(
+                        position.getString("documentKey"), position.getInt("pageNumber"),
+                        (float) position.getDouble("x"), (float) position.getDouble("y"),
+                        position.getInt("slot"), position.getLong("revision"));
+                JSONObject saved = drawings.getJSONObject(Integer.toString(placement.slot()));
+                if (saved.getLong("revision") != placement.signatureRevision()) {
+                    throw new CorrespondenceRepositoryException("Frozen PDF signature revision mismatch");
+                }
+                String drawing = PresidentSignatureDrawing.fromJson(saved.getJSONObject("drawing").toString()).toJson();
+                if (!hash(drawing).equals(saved.getString("sha256"))) {
+                    throw new CorrespondenceRepositoryException("Frozen PDF signature hash mismatch");
+                }
+                resolved.add(new PresidentPdfSignaturePlacement.Resolved(placement,
+                        PresidentSignatureDrawing.fromJson(drawing)));
+            }
+            return List.copyOf(resolved);
+        });
+    }
+
     private void appendAudit(int slot, long revision, String action, String actor,
             String priorHash, String newHash) {
         String name = SLOT_PREFIX + slot + "-audit-r" + revision;
@@ -273,7 +354,7 @@ public final class AlfrescoPresidentSignatureStore implements PresidentSignature
         }
     }
     private static void checkSlot(int slot) {
-        if (slot != 1 && slot != 2) throw new IllegalArgumentException("Invalid signature slot");
+        if (slot != 1 && slot != 2 && slot != 3) throw new IllegalArgumentException("Invalid signature slot");
     }
     private static void checkActor(String employeeId, long revision) {
         if (employeeId == null || employeeId.isBlank() || revision < 0)

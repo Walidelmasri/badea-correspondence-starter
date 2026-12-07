@@ -70,6 +70,7 @@ import {
   PresidentReviewDraftState,
   PresidentReviewExplanationMode,
   PresidentReviewPdfInkDocument,
+  PresidentPdfSignaturePlacement,
   PresidentReviewRequiredActionCode,
 } from '../domain/president-review-state.model';
 
@@ -140,7 +141,10 @@ export class PresidentReviewPageComponent {
   readonly handoffError = signal(false);
   readonly signatureSlotStatuses = signal<readonly PresidentSignatureStatus[]>([]);
   readonly signatureSlotsLoading = signal(false);
-  readonly selectedSignatureSlot = signal<1 | 2 | null>(null);
+  readonly selectedSignatureSlot = signal<1 | 2 | 3 | null>(null);
+  readonly pdfSignaturePlacements = signal<readonly PresidentPdfSignaturePlacement[]>([]);
+  readonly activePdfSignaturePlacements = computed(() => this.pdfSignaturePlacements()
+    .filter(placement => placement.documentKey === this.activeAttachmentId()));
   readonly selectedSignatureRevision = signal<number | null>(null);
 
   private detailsRequest: Subscription | null = null;
@@ -490,12 +494,13 @@ export class PresidentReviewPageComponent {
     if (!id) return false;
     this.signatureSlotsLoading.set(true);
     try {
-      const [first, second] = await Promise.all([
+      const [first, second, third] = await Promise.all([
         firstValueFrom(this.api.getPresidentSignatureStatus(1)),
         firstValueFrom(this.api.getPresidentSignatureStatus(2)),
+        firstValueFrom(this.api.getPresidentSignatureStatus(3)),
       ]);
       if (id !== this.technicalId()) return false;
-      this.signatureSlotStatuses.set([first, second]);
+      this.signatureSlotStatuses.set([first, second, third]);
       const chosen = this.signatureSlotStatuses().find(slot => slot.slot === this.selectedSignatureSlot());
       if (this.selectedSignatureSlot() && (!chosen?.configured || chosen.revision !== this.selectedSignatureRevision())) {
         // A concurrently edited signature cannot silently replace the chosen drawing.
@@ -503,7 +508,11 @@ export class PresidentReviewPageComponent {
         this.selectedSignatureRevision.set(null);
         this.scheduleAutosave();
       }
-      return true;
+      // A signature in a placed PDF must not silently change before handoff.
+      return this.pdfSignaturePlacements().every(placement => {
+        const configured = this.signatureSlotStatuses().find(s => s.slot === placement.slot);
+        return configured?.configured && configured.revision === placement.revision;
+      });
     } catch {
       if (id === this.technicalId()) this.signatureSlotStatuses.set([]);
       return false;
@@ -512,11 +521,50 @@ export class PresidentReviewPageComponent {
     }
   }
 
-  chooseSignatureSlot(slot: 1 | 2 | null): void {
+  chooseSignatureSlot(slot: 1 | 2 | 3 | null): void {
     const current = this.signatureSlotStatuses().find(item => item.slot === slot);
     if (slot !== null && (!current?.configured || !current.previewDataUrl)) return;
     this.selectedSignatureSlot.set(slot);
     this.selectedSignatureRevision.set(current?.revision ?? null);
+    this.scheduleAutosave();
+  }
+
+  onPdfSignatureChanged(change: { readonly previous: PresidentPdfSignaturePlacement;
+      readonly next: { readonly x: number; readonly y: number; readonly width: number } }): void {
+    const existing = this.pdfSignaturePlacements();
+    const index = existing.indexOf(change.previous);
+    if (index < 0 || change.previous.documentKey !== this.activeAttachmentId()) return;
+    if (![change.next.x, change.next.y, change.next.width].every(Number.isFinite) ||
+        change.next.x < 0 || change.next.x > 1 ||
+        change.next.y < 0 || change.next.y > 1 ||
+        change.next.width < 0.10 || change.next.width > 0.60) return;
+    this.pdfSignaturePlacements.set(existing.map((position, i) => i === index
+      ? { ...position, x: change.next.x, y: change.next.y, width: change.next.width }
+      : position));
+    this.scheduleAutosave();
+  }
+
+  onPdfSignaturePlaced(position: { readonly pageNumber: number; readonly x: number;
+      readonly y: number; readonly slot: 1 | 2 | 3 }): void {
+    const documentKey = this.activeAttachmentId();
+    const selected = this.signatureSlotStatuses().find(item => item.slot === position.slot);
+    if (!this.technicalId() || !documentKey || !selected?.configured || !selected.previewDataUrl ||
+        this.pdfSignaturePlacements().length >= 30 || !selected.revision) return;
+    this.pdfSignaturePlacements.update(items => [...items, {
+      documentKey, pageNumber: position.pageNumber, x: position.x, y: position.y,
+      width: 0.26, slot: position.slot, revision: selected.revision,
+    }]);
+    this.scheduleAutosave();
+  }
+
+  pdfSignatureFileName(documentKey: string): string {
+    return this.attachments().find(file => file.id === documentKey)?.filename ?? documentKey;
+  }
+
+  removePdfSignature(index: number): void {
+    const current = this.pdfSignaturePlacements();
+    if (index < 0 || index >= current.length) return;
+    this.pdfSignaturePlacements.set(current.filter((_, i) => i !== index));
     this.scheduleAutosave();
   }
 
@@ -724,11 +772,11 @@ export class PresidentReviewPageComponent {
     this.clearSaveTimer();
 
     try {
-      if (this.selectedSignatureSlot()) {
-        // Refresh the selected signature revision immediately before final handoff.
+      if (this.selectedSignatureSlot() || this.pdfSignaturePlacements().length) {
+        // Refresh selected and placed signature revisions before final handoff.
         // A replacement in another tab must cause an explicit new selection.
         const refreshed = await this.reloadSignatureSlots();
-        if (!refreshed || !this.selectedSignatureSlot()) {
+        if (!refreshed || (this.selectedSignatureSlot() && !this.selectedSignatureRevision())) {
           this.handoffError.set(true);
           return;
         }
@@ -817,6 +865,7 @@ export class PresidentReviewPageComponent {
     this.technicalId.set(technicalId);
     this.revision.set(0);
     this.signatureSlotStatuses.set([]);
+    this.pdfSignaturePlacements.set([]);
     this.signatureSlotsLoading.set(false);
 
     this.reviewLoaded.set(technicalId === null);
@@ -999,6 +1048,7 @@ export class PresidentReviewPageComponent {
     );
     this.selectedSignatureSlot.set(state.selectedSignatureSlot ?? null);
     this.selectedSignatureRevision.set(state.selectedSignatureRevision ?? null);
+    this.pdfSignaturePlacements.set(state.pdfSignaturePlacements ?? []);
 
     /**
      * Reveal persisted choices even if they were
@@ -1083,6 +1133,7 @@ export class PresidentReviewPageComponent {
       typedExplanation: this.typedExplanation(),
       explanationInkDocument: this.explanationInkDocument(),
       pdfInkDocuments: this.pdfInkDocuments(),
+      pdfSignaturePlacements: this.pdfSignaturePlacements(),
       selectedSignatureSlot: this.selectedSignatureSlot(),
       selectedSignatureRevision: this.selectedSignatureRevision(),
     };

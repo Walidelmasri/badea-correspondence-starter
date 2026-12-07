@@ -238,7 +238,7 @@ export interface CorrespondenceShareEmailResult {
 }
 
 export interface PresidentSignatureStatus {
-  readonly slot?: 1 | 2;
+  readonly slot?: 1 | 2 | 3;
   readonly audit?: readonly {
     readonly slot: number;
     readonly revision: number;
@@ -260,27 +260,27 @@ export class CorrespondenceApiService {
     inject(HttpClient);
 
 
-  getPresidentSignatureStatus(slot: 1 | 2 = 1): Observable<PresidentSignatureStatus> {
+  getPresidentSignatureStatus(slot: 1 | 2 | 3 = 1): Observable<PresidentSignatureStatus> {
     return this.http.get<PresidentSignatureStatus>(
       `/alfresco/service/badea/president-signature?slot=${slot}`,
     );
   }
 
   registerPresidentSignature(payload: {
-    readonly slot?: 1 | 2;
+    readonly slot?: 1 | 2 | 3;
     readonly expectedRevision: number;
     readonly authorizeReuse: boolean;
-    readonly drawing: { readonly schemaVersion: 1; readonly strokes: readonly (readonly (readonly number[])[])[] };
+    readonly drawing: { readonly schemaVersion: 1; readonly color?: "black" | "blue" | "red"; readonly strokes: readonly (readonly (readonly number[])[])[] };
   }): Observable<PresidentSignatureStatus> {
     return this.http.put<PresidentSignatureStatus>(
       '/alfresco/service/badea/president-signature', payload,
     );
   }
 
-  deactivatePresidentSignature(expectedRevision: number, slot: 1 | 2 = 1): Observable<PresidentSignatureStatus> {
+  deactivatePresidentSignature(expectedRevision: number, slot: 1 | 2 | 3 = 1): Observable<PresidentSignatureStatus> {
     return this.http.put<PresidentSignatureStatus>(
       '/alfresco/service/badea/president-signature',
-      {action: 'deactivate', expectedRevision, ...(slot === 2 ? {slot} : {})},
+      {action: 'deactivate', expectedRevision, ...(slot !== 1 ? {slot} : {})},
     );
   }
 
