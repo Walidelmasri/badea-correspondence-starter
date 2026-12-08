@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clampSignatureGeometry, hasPdfPageStructureChange, PdfSignatureLocation,
-  PdfSignaturePlacementDirective, PresidentSignatureSlot } from './pdf-signature-placement.directive';
+  PdfSignaturePlacementDirective, PdfSignaturePosition, PdfSignatureOption, PresidentSignatureSlot } from './pdf-signature-placement.directive';
 
 describe('PDF signature placement geometry', () => {
   it('preserves the historical default width for older review state', () => {
@@ -47,6 +47,12 @@ describe('PDF signature overlay page detection', () => {
     expect(hasPdfPageStructureChange([record([], [page])])).toBe(true);
   });
 
+  it('recovers when PDF.js removes the signature overlay but keeps the page', () => {
+    const overlay = document.createElement('div');
+    overlay.className = 'badea-pdf-signature-layer';
+    expect(hasPdfPageStructureChange([record([], [overlay])])).toBe(true);
+  });
+
   it('rescans when PDF.js sets the page number after insertion', () => {
     const page = document.createElement('div');
     page.className = 'page';
@@ -60,12 +66,15 @@ describe('PDF signature overlay page detection', () => {
   standalone: true,
   imports: [PdfSignaturePlacementDirective],
   template: `<div class="review-root" appPdfSignaturePlacement [activeSlot]="slot()"
+    [positions]="positions()" [options]="options()"
     (placed)="placements.push($event)">
     <div class="page" data-page-number="1"><div class="textLayer"></div></div>
   </div>`,
 })
 class PlacementHarness {
   readonly slot = signal<PresidentSignatureSlot | null>(null);
+  readonly positions = signal<readonly PdfSignaturePosition[]>([]);
+  readonly options = signal<readonly PdfSignatureOption[]>([]);
   readonly placements: PdfSignatureLocation[] = [];
 }
 
@@ -102,6 +111,27 @@ describe('President Review signature PDF page gestures', () => {
       x: 0, y: 0, width: 600, height: 850, toJSON: () => ({}) });
     return { fixture, page, text, component: fixture.componentInstance };
   }
+
+  it('reattaches a visible saved signature after PDF.js rebuilds page children', async () => {
+    const { fixture, page, component } = setup();
+    component.options.set([{ slot: 1, revision: 7, configured: true,
+      previewDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/q6cAAAAASUVORK5CYII=' }]);
+    component.positions.set([{ documentKey: 'pdf-1', pageNumber: 1,
+      slot: 1, revision: 7, x: .5, y: .5, width: .26 }]);
+    fixture.detectChanges();
+    const layer = page.querySelector('.badea-pdf-signature-layer');
+    expect(layer?.querySelector('img')).not.toBeNull();
+
+    // Simulate PDF.js replacing all page content after the signature was drawn.
+    page.replaceChildren(document.createElement('div'));
+    expect(page.querySelector('.badea-pdf-signature-layer')).toBeNull();
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    expect(page.querySelector('.badea-pdf-signature-layer')).toBe(layer);
+    expect(page.querySelector('.badea-pdf-signature-layer img')).not.toBeNull();
+    fixture.destroy();
+  });
 
   it('places a selected signature instead of letting the PDF hand tool drag', () => {
     const { fixture, page, text, component } = setup();

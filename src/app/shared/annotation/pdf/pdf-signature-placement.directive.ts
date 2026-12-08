@@ -64,6 +64,12 @@ export function hasPdfPageStructureChange(records: readonly MutationRecord[]): b
   const includesPage = (node: Node): boolean => node instanceof Element &&
     (node.matches('.page[data-page-number]') || !!node.querySelector('.page[data-page-number]'));
   return records.some(record => {
+    // PDF.js may replace a page's children without removing the page itself.
+    // If our signature layer is removed, the cached page surface becomes
+    // detached and further placement updates render into an invisible node.
+    // Ignore ordinary text/canvas changes, but recover this specific removal.
+    if (record.type === 'childList' && Array.from(record.removedNodes).some(node =>
+      node instanceof Element && node.matches('.badea-pdf-signature-layer'))) return true;
     if (record.type === 'attributes') {
       return record.attributeName === 'data-page-number' &&
         record.target instanceof Element && record.target.matches('.page');
@@ -218,6 +224,13 @@ export class PdfSignaturePlacementDirective implements AfterViewInit, OnDestroy 
         surface = { layer, resize, key: '',
           originalTouchAction: page.style.touchAction, originalCursor: page.style.cursor };
         this.pages.set(page, surface);
+        refresh = true;
+      } else if (surface.layer.parentElement !== page) {
+        // PDF.js can rebuild the contents of an existing page. Reattach the
+        // ORIGINAL overlay, preserving its ResizeObserver and page bookkeeping.
+        // Reset its cache key so its signature images are rendered again.
+        page.append(surface.layer);
+        surface.key = '';
         refresh = true;
       }
       if (refresh) this.render(page);
