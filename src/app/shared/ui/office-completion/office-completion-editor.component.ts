@@ -36,6 +36,7 @@ export class OfficeCompletionEditorComponent {
   readonly departments = signal<readonly CorrespondenceDepartment[]>([]);
   readonly president = signal<PresidentReviewDraftState | null>(null);
   readonly office = signal<OfficeCompletionDraft | null>(null);
+  readonly officeOnly = computed(() => this.president()?.officeOnly === true);
   readonly actions = ACTIONS;
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -98,7 +99,7 @@ export class OfficeCompletionEditorComponent {
     return this.office()?.[field].includes(id) ?? false;
   }
   toggle(field: 'selectedRecipientIds' | 'selectedCopyRecipientIds' | 'selectedActionCodes', id: string): void {
-    if (this.saving() || this.locked()) return;
+    if (this.saving() || this.locked() || (this.officeOnly() && field !== 'selectedActionCodes')) return;
     this.office.update(current => {
       if (!current) return null;
       const values = current[field];
@@ -120,15 +121,22 @@ export class OfficeCompletionEditorComponent {
   }
 
   async dispatch(): Promise<void> {
-    if (this.revision < 1 || this.presidentRevision < 1 || this.dirty()
-        || this.saving() || this.dispatching() || this.locked() || this.loading()) return;
-    if (!window.confirm(this.labels().confirmDispatch)) return;
+    if (this.presidentRevision < 1 || this.saving() || this.dispatching() || this.locked() || this.loading()) return;
+    const versionBeforeSave = this.requestVersion;
+    if (!this.officeOnly() && (this.revision < 1 || this.dirty())) return;
+    if (!window.confirm(this.officeOnly()
+      ? (this.translation.language() === 'ar' ? 'إنهاء المراسلة؟' : 'Mark correspondence as done?')
+      : this.labels().confirmDispatch)) return;
+    if (this.officeOnly() && (this.revision < 1 || this.dirty())) {
+      await this.save();
+      if (versionBeforeSave !== this.requestVersion || this.notice() !== 'saved' || this.locked() || this.dirty()) return;
+    }
     const id = this.technicalId();
     const version = this.requestVersion;
     this.dispatching.set(true);
     this.notice.set(null);
     try {
-      await firstValueFrom(this.api.dispatchOffice(id, this.presidentRevision, this.revision));
+      await firstValueFrom(this.api.dispatchOffice(id, this.presidentRevision, this.revision, this.officeOnly()));
       if (version !== this.requestVersion) return;
       this.locked.set(true);
       this.notice.set('sent');

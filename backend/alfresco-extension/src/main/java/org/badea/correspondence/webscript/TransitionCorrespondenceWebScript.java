@@ -128,9 +128,21 @@ public final class TransitionCorrespondenceWebScript
                             explanation,
                             closureReason);
 
-            CorrespondenceState state =
-                    transitionService.transition(
-                            command);
+            CorrespondenceState state;
+            if (action == CorrespondenceAction.HIDE_OFFICE_CORRESPONDENCE
+                    || action == CorrespondenceAction.UNHIDE_OFFICE_CORRESPONDENCE) {
+                Object raw = body.opt("expectedSequence");
+                if (!(raw instanceof Number sequence) || sequence.longValue() < 1
+                        || sequence.doubleValue() != sequence.longValue())
+                    throw new IllegalArgumentException("Expected workflow sequence is required");
+                state = org.badea.correspondence.security.InstitutionalOfficeMutationScope.execute(command.actorRole(),
+                        () -> transitionService.setOfficeHidden(command, sequence.longValue()));
+            } else if (action == CorrespondenceAction.CANCEL_CORRESPONDENCE) {
+                state = org.badea.correspondence.security.InstitutionalOfficeMutationScope.execute(command.actorRole(),
+                        () -> transitionService.transition(command));
+            } else {
+                state = transitionService.transition(command);
+            }
 
             JSONObject result =
                     new JSONObject();
@@ -176,6 +188,8 @@ public final class TransitionCorrespondenceWebScript
                     "CORRESPONDENCE_FORBIDDEN",
                     "The authenticated user is not authorized to perform this correspondence action.");
 
+        } catch (org.badea.correspondence.application.OfficeCompletionStateConflictException exception) {
+            writeError(response, 409, "OFFICE_VISIBILITY_CONFLICT", "The correspondence changed. Reload and try again.");
         } catch (InvalidCorrespondenceTransitionException exception) {
 
             writeError(

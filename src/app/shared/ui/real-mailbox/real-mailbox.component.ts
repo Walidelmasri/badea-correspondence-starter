@@ -257,7 +257,9 @@ export class RealMailboxComponent implements OnInit {
   readonly inboxView = signal<SecretaryInboxView>('needs_action');
   readonly inboxViews = computed<readonly SecretaryInboxView[]>(() => this.secretaryMode()
     ? ['all', 'unread', 'needs_action', 'returned', 'handled', 'archived']
-    : ['all', 'unread', 'needs_action', 'handled', 'archived']);
+    : this.session.effectiveRole() === 'PRESIDENT_OFFICE'
+      ? ['all', 'unread', 'needs_action', 'handled', 'archived', 'hidden']
+      : ['all', 'unread', 'needs_action', 'handled', 'archived']);
   readonly page = signal<CorrespondenceMailboxPage | null>(null);
   readonly loading = signal(false);
   readonly presidentReviewOpening = signal(false);
@@ -484,6 +486,54 @@ export class RealMailboxComponent implements OnInit {
     ),
   );
 
+  readonly officeOperationBusy = signal(false);
+  readonly officeOperationError = signal(false);
+  readonly cancellationReason = signal('');
+  readonly isOfficeInbox = computed(() => this.box() === 'inbox' && !this.secretaryMode()
+    && this.session.effectiveRole() === 'PRESIDENT_OFFICE');
+  readonly canHideOffice = computed(() => this.isOfficeInbox() && !!this.details()
+    && this.details()?.state !== 'DRAFT' && this.details()?.state !== 'WITH_PRESIDENT_OFFICE'
+    && !!this.history()?.length);
+  readonly canCancelOffice = computed(() => {
+    if (!this.isOfficeInbox() || this.details()?.state !== 'WITH_PRESIDENT_OFFICE') return false;
+    const actions = this.history();
+    if (!actions?.length || actions.some(a => a.actorRole === 'PRESIDENT'
+        || a.fromState === 'WITH_PRESIDENT' || a.toState === 'WITH_PRESIDENT')) return false;
+    const last = actions[actions.length - 1];
+    return last.actorRole === 'DIRECTOR' && last.actionType === 'SEND_TO_OFFICE'
+      && last.fromState === 'DRAFT' && last.toState === 'WITH_PRESIDENT_OFFICE';
+  });
+
+  async changeOfficeVisibility(): Promise<void> {
+    const id = this.selectedId();
+    const actions = this.history();
+    if (!id || !actions?.length || !this.canHideOffice() || this.officeOperationBusy()) return;
+    const restore = this.inboxView() === 'hidden';
+    this.officeOperationBusy.set(true);
+    this.officeOperationError.set(false);
+    try {
+      await firstValueFrom(this.api.transitionCorrespondence(id, {
+        action: restore ? 'UNHIDE_OFFICE_CORRESPONDENCE' : 'HIDE_OFFICE_CORRESPONDENCE',
+        expectedSequence: actions[actions.length - 1].sequence,
+      }));
+      await this.loadPage(0);
+    } catch { this.officeOperationError.set(true); }
+    finally { this.officeOperationBusy.set(false); }
+  }
+
+  async cancelOfficeCorrespondence(): Promise<void> {
+    const id = this.selectedId(); const reason = this.cancellationReason().trim();
+    if (!id || !reason || !this.canCancelOffice() || this.officeOperationBusy()) return;
+    if (!window.confirm(this.translation.language() === 'ar' ? 'إلغاء المراسلة؟' : 'Cancel this correspondence?')) return;
+    this.officeOperationBusy.set(true);
+    this.officeOperationError.set(false);
+    try {
+      await firstValueFrom(this.api.transitionCorrespondence(id, { action: 'CANCEL_CORRESPONDENCE', explanation: reason }));
+      await this.loadPage(0);
+    } catch { this.officeOperationError.set(true); }
+    finally { this.officeOperationBusy.set(false); }
+  }
+
   readonly canCompleteOfficeReview = computed(() => {
     if (this.box() !== 'inbox'
         || this.session.effectiveRole() !== 'PRESIDENT_OFFICE'
@@ -535,7 +585,7 @@ export class RealMailboxComponent implements OnInit {
       }
       const requestedView = inboxViewFromQuery(params.get('view'));
       this.inboxView.set(this.box() === 'inbox'
-        ? (requestedView === 'returned' && !this.secretaryMode() ? 'needs_action' : requestedView)
+        ? (this.inboxViews().includes(requestedView) ? requestedView : 'needs_action')
         : 'all');
       if (params.get('pending')) this.pendingOffset.set(0);
       if (params.get('round')) this.roundOffset.set(0);
@@ -564,7 +614,7 @@ export class RealMailboxComponent implements OnInit {
 
   setInboxView(view: SecretaryInboxView): void {
     if (this.box() !== 'inbox' || this.inboxView() === view
-        || (view === 'returned' && !this.secretaryMode())) return;
+        || !this.inboxViews().includes(view)) return;
     this.abandonEmailTarget(false);
     this.inboxView.set(view);
     this.clearEmailLinkParameters(view);
@@ -1372,6 +1422,8 @@ export class RealMailboxComponent implements OnInit {
     this.assignmentNotice.set(null);
     this.assignmentResponse.set('');
     this.archiveReason.set('');
+    this.cancellationReason.set('');
+    this.officeOperationError.set(false);
     this.followUpReason.set('');
     this.followUpFiles.set([]);
     this.followUpUncertain.set(false);
@@ -1972,6 +2024,7 @@ export class RealMailboxComponent implements OnInit {
       case 'COMPLETE_DEPARTMENT_ASSIGNMENT': return this.labels().historyActions.assignmentCompleted;
       case 'MARK_DONE': return this.labels().historyActions.completed;
       case 'ADMINISTRATIVE_CLOSE': return this.labels().historyActions.archived;
+      case 'CANCEL_CORRESPONDENCE': return this.translation.language() === 'ar' ? 'أُلغيت المراسلة' : 'Correspondence cancelled';
       case 'CONTINUE_CORRESPONDENCE': return this.labels().historyActions.continued;
       case 'DIRECTOR_CONTINUE_CORRESPONDENCE': return this.labels().historyActions.directorContinued;
       case 'SUBMIT_FOR_MANAGER_APPROVAL': return this.labels().historyActions.submittedForManagerApproval;
@@ -2011,6 +2064,7 @@ export class RealMailboxComponent implements OnInit {
       case 'WITH_PRESIDENT': return this.labels().states.president;
       case 'WITH_DIRECTOR': return this.labels().states.director;
       case 'ARCHIVED': return this.labels().states.archived;
+      case 'CANCELLED': return this.translation.language() === 'ar' ? 'ملغاة' : 'Cancelled';
     }
   }
 

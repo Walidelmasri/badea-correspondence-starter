@@ -65,11 +65,27 @@ public final class AlfrescoOfficeDistributionRepository implements OfficeDistrib
         return Optional.empty();
     }
 
+    @Override public Optional<String> officeOnlyCompletionId(String technicalId, long presidentRevision, long officeRevision) {
+        NodeRef parent = locator.locate(technicalId);
+        String id = dispatchKey(technicalId, presidentRevision, officeRevision);
+        return "ARCHIVED".equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("state")))
+                && id.equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("officeOnlyCompletedDispatchId")))
+                ? Optional.of(id) : Optional.empty();
+    }
+
     @Override public String distribute(OfficeDispatchCommand command, OfficeDistributionPlan plan,
             byte[] sheet, List<DepartmentAssignment> recipients) {
         NodeRef parent = locator.locate(command.technicalId());
         String id = dispatchKey(command.technicalId(), plan.presidentRevision(), plan.officeRevision());
-        if (dispatchId(command.technicalId(), plan.presidentRevision(), plan.officeRevision()).isPresent()) return id;
+        if (command.officeOnly()) {
+            if (officeOnlyCompletionId(command.technicalId(), plan.presidentRevision(), plan.officeRevision()).isPresent()) return id;
+            if (!recipients.isEmpty() || !Boolean.TRUE.equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("presidentOfficeOnly"))))
+                throw new IllegalStateException("Invalid Office-only completion");
+        } else {
+            if (dispatchId(command.technicalId(), plan.presidentRevision(), plan.officeRevision()).isPresent()) return id;
+            if (Boolean.TRUE.equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("presidentOfficeOnly"))))
+                throw new IllegalStateException("Office-only review cannot be distributed");
+        }
         if (nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("state")) == null
                 || !"WITH_PRESIDENT_OFFICE".equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("state")))) {
             throw new IllegalStateException("Correspondence state changed during Office dispatch");
@@ -86,6 +102,8 @@ public final class AlfrescoOfficeDistributionRepository implements OfficeDistrib
             // action sheet without creating a misleading newly stamped packet.
             reference = null;
         }
+        if (command.officeOnly() && reference == null)
+            throw new IllegalStateException("Office-only completion requires an official correspondence reference for packet generation");
         byte[] packet = reference == null ? null : new PdfBoxCorrespondencePacketBuilder()
                 .build(reference, sheet, distributionDocuments(parent, plan.presidentRevision()));
         documents.saveOffice(command.technicalId(), plan.presidentRevision(), plan.officeRevision(),
@@ -93,6 +111,15 @@ public final class AlfrescoOfficeDistributionRepository implements OfficeDistrib
         if (packet != null) {
             documents.saveOffice(command.technicalId(), plan.presidentRevision(), plan.officeRevision(),
                     "CORRESPONDENCE_PACKET", "correspondence-packet.pdf", packet, command.actorEmployeeId());
+        }
+        if (command.officeOnly()) {
+            TransitionCorrespondenceCommand done = new TransitionCorrespondenceCommand(
+                    command.technicalId(), CorrespondenceActorRole.PRESIDENT_OFFICE,
+                    CorrespondenceAction.MARK_DONE, command.actorEmployeeId(), null,
+                    command.actorNameEnglish(), command.actorNameArabic(), null, null, null);
+            transitions.applyTransition(done, CorrespondenceState.WITH_PRESIDENT_OFFICE, CorrespondenceState.ARCHIVED, null);
+            nodes.setProperty(parent, AlfrescoDepartmentAssignmentReader.q("officeOnlyCompletedDispatchId"), id);
+            return id;
         }
         for (DepartmentAssignment assignment : recipients) createAssignment(parent, id, plan, assignment);
         TransitionCorrespondenceCommand transition = new TransitionCorrespondenceCommand(

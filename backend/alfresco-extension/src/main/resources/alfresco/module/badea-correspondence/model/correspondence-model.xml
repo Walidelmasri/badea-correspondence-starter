@@ -253,6 +253,19 @@
     <type>d:datetime</type>
 </property>
 
+<property name="bc:presidentOfficeOnly">
+    <type>d:boolean</type>
+    <mandatory>false</mandatory>
+</property>
+<property name="bc:officeOnlyCompletedDispatchId">
+    <type>d:text</type>
+    <mandatory>false</mandatory>
+</property>
+<property name="bc:officeHiddenAtSequence">
+    <type>d:long</type>
+    <mandatory>false</mandatory>
+</property>
+
 <!-- Office state is distinct from the President's submitted review. -->
 <property name="bc:officeCompletionCurrentRevision">
     <title>Office Completion Current Revision</title>

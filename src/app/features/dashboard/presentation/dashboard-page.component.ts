@@ -95,6 +95,7 @@ export class DashboardPageComponent implements OnInit {
   correspondenceStatus(item: CorrespondenceMailboxSummary): string {
     const labels = this.labels();
     if (item.state === 'ARCHIVED') return labels.archivedStatus;
+    if (item.state === 'CANCELLED') return this.translation.language() === 'ar' ? 'ملغاة' : 'Cancelled';
     return item.needsAction ? labels.actionStatus : labels.handledStatus;
   }
 

@@ -14,7 +14,7 @@ export function composeRouteForRole(role: ComposeActorRole): string {
 }
 
 /** Default Inbox to actionable correspondence while honoring explicit filter links. */
-export function inboxViewFromQuery(value: string | null): 'all' | 'unread' | 'needs_action' | 'returned' | 'handled' | 'archived' {
+export function inboxViewFromQuery(value: string | null): 'all' | 'unread' | 'needs_action' | 'returned' | 'handled' | 'archived' | 'hidden' {
   switch (value) {
     case 'all':
     case 'unread':
@@ -22,6 +22,7 @@ export function inboxViewFromQuery(value: string | null): 'all' | 'unread' | 'ne
     case 'returned':
     case 'handled':
     case 'archived':
+    case 'hidden':
       return value;
     default:
       return 'needs_action';

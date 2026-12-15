@@ -48,7 +48,7 @@ public final class CorrespondenceWorkflowService {
             CorrespondenceState currentState,
             CorrespondenceActorRole actorRole,
             CorrespondenceAction action) {
-        if (currentState == CorrespondenceState.ARCHIVED) {
+        if (currentState.isTerminal()) {
             return null;
         }
 
@@ -73,7 +73,7 @@ public final class CorrespondenceWorkflowService {
                         actorRole,
                         action);
 
-            case ARCHIVED -> null;
+            case ARCHIVED, CANCELLED -> null;
         };
     }
 
@@ -118,6 +118,8 @@ public final class CorrespondenceWorkflowService {
 
             case ADMINISTRATIVE_CLOSE ->
                 CorrespondenceState.ARCHIVED;
+
+            case CANCEL_CORRESPONDENCE -> CorrespondenceState.CANCELLED;
 
             default -> null;
         };

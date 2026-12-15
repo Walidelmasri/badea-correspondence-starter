@@ -777,9 +777,27 @@
             <app-office-completion-editor [technicalId]="full.technicalId"
               (dispatched)="loadPage(0)" />
           }
+          @if (canHideOffice()) {
+            <button class="mailbox-history-trigger" type="button" [disabled]="officeOperationBusy()"
+              (click)="changeOfficeVisibility()">
+              {{ inboxView() === 'hidden' ? (translation.language() === 'ar' ? 'إظهار' : 'Unhide') : (translation.language() === 'ar' ? 'إخفاء' : 'Hide') }}
+            </button>
+          }
+          @if (canCancelOffice()) {
+            <section class="mailbox-detail__section mailbox-closure">
+              <label for="office-cancellation-reason">{{ translation.language() === 'ar' ? 'سبب الإلغاء' : 'Cancellation reason' }}</label>
+              <textarea id="office-cancellation-reason" rows="3" maxlength="2000" [disabled]="officeOperationBusy() || forwarding()"
+                [value]="cancellationReason()" (input)="cancellationReason.set($any($event.target).value)"></textarea>
+              <button class="mailbox-action" type="button" [disabled]="officeOperationBusy() || forwarding() || !cancellationReason().trim()"
+                (click)="cancelOfficeCorrespondence()">{{ translation.language() === 'ar' ? 'إلغاء المراسلة' : 'Cancel correspondence' }}</button>
+            </section>
+          }
+          @if (officeOperationError()) {
+            <p role="alert">{{ translation.language() === 'ar' ? 'تعذر تأكيد العملية. يرجى تحديث الصفحة والتحقق من الحالة.' : 'Operation could not be confirmed. Refresh and verify the correspondence.' }}</p>
+          }
           @if (canForwardToPresident()) {
             <button class="mailbox-action" type="button"
-              [disabled]="forwarding()"
+              [disabled]="forwarding() || officeOperationBusy()"
               (click)="forwardToPresident()">
               {{ forwarding() ? labels().forwarding : labels().forwardToPresident }}
             </button>

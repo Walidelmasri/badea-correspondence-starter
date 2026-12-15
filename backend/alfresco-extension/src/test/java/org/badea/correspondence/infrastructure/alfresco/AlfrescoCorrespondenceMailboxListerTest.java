@@ -69,6 +69,24 @@ class AlfrescoCorrespondenceMailboxListerTest {
     }
 
     @Test
+    void sharedOfficeHideLeavesDirectorInboxUnchangedAndExpiresOnNewAction() {
+        prop("state", "WITH_DIRECTOR");
+        prop("assignedRole", "DIRECTOR");
+        prop("assignedDepartmentCode", "117");
+        action("10001", "DIRECTOR", "PRESIDENT_OFFICE", null);
+        when(nodes.getProperty(document, qname("lastActionSequence"))).thenReturn(3L);
+        when(nodes.getProperty(document, qname("officeHiddenAtSequence"))).thenReturn(3L);
+        for (String employee : List.of("office-a", "office-b")) {
+            assertEquals(0, lister.list("inbox", CorrespondenceActorRole.PRESIDENT_OFFICE, DEPARTMENT, employee, "all", 0, 10).total());
+            assertEquals(1, lister.list("inbox", CorrespondenceActorRole.PRESIDENT_OFFICE, DEPARTMENT, employee, "hidden", 0, 10).total());
+        }
+        assertEquals(1, lister.list("inbox", CorrespondenceActorRole.DIRECTOR, DEPARTMENT, "manager", "all", 0, 10).total());
+        when(nodes.getProperty(document, qname("lastActionSequence"))).thenReturn(4L);
+        assertEquals(1, lister.list("inbox", CorrespondenceActorRole.PRESIDENT_OFFICE, DEPARTMENT, "office-a", "all", 0, 10).total());
+        assertEquals(0, lister.list("inbox", CorrespondenceActorRole.PRESIDENT_OFFICE, DEPARTMENT, "office-b", "hidden", 0, 10).total());
+    }
+
+    @Test
     void mailboxProvidesBothStoredSenderNamesWithoutChangingEnglishName() {
         prop("createdByNameArabic", "اسم المرسل");
         var page = lister.list("inbox", CorrespondenceActorRole.PRESIDENT_OFFICE,

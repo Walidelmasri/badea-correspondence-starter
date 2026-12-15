@@ -17,7 +17,9 @@ public enum CorrespondenceState {
 
     WITH_DIRECTOR(false),
 
-    ARCHIVED(true);
+    ARCHIVED(true),
+
+    CANCELLED(true);
 
     private final boolean terminal;
 

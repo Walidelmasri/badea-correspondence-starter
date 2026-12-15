@@ -146,6 +146,7 @@ public final class AlfrescoPresidentReviewStateRepository
                             + ".");
         }
 
+        boolean officeOnly = org.badea.correspondence.application.OfficeOnlyReview.selected(command.json());
         long nextRevision =
                 currentRevision + 1L;
 
@@ -173,6 +174,9 @@ public final class AlfrescoPresidentReviewStateRepository
                 correspondence,
                 PROP_PRESIDENT_REVIEW_REVISION,
                 nextRevision);
+        if (officeOnly || Boolean.TRUE.equals(nodeService.getProperty(correspondence, qname("presidentOfficeOnly")))) {
+            nodeService.setProperty(correspondence, qname("presidentOfficeOnly"), officeOnly);
+        }
         nodeService.setProperty(correspondence, PROP_PRESIDENT_REVIEW_CYCLE,
                 new AlfrescoCorrespondenceCycleReader(nodeService).current(correspondence));
 

@@ -8,6 +8,10 @@ public interface CorrespondenceTransitionRepository {
     CorrespondenceAccessContext getAccessContext(
             String technicalId);
 
+    default void setOfficeHidden(String technicalId, boolean hidden, long expectedSequence) {
+        throw new UnsupportedOperationException("Office visibility is unavailable");
+    }
+
     void applyTransition(
             TransitionCorrespondenceCommand command,
             CorrespondenceState fromState,

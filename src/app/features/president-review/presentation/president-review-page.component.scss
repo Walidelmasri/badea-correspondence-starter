@@ -1005,3 +1005,14 @@
   border-radius:.7rem; background:var(--color-surface); font:inherit; }
 .signature-selection-options button.selected { border-color:var(--color-primary-700); box-shadow:inset 0 0 0 1px var(--color-primary-700); }
 .signature-selection-options img { display:block; width:100%; max-height:55px; object-fit:contain; }
+
+.office-only-checkbox {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+.office-only-checkbox input { accent-color: var(--color-primary-600); }
+.choice-chip:disabled { opacity: 0.5; cursor: not-allowed; }

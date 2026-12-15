@@ -92,7 +92,8 @@ export interface CorrespondenceDetails extends CreateCorrespondenceDraft {
   | 'WITH_PRESIDENT_OFFICE'
   | 'WITH_PRESIDENT'
   | 'WITH_DIRECTOR'
-  | 'ARCHIVED';
+  | 'ARCHIVED'
+  | 'CANCELLED';
   readonly originDepartmentCode: string;
   readonly createdByNameEnglish: string;
   readonly createdByNameArabic: string | null;
@@ -129,7 +130,7 @@ export interface CorrespondenceHistoryPage {
 }
 
 export type CorrespondenceMailboxBox = 'inbox' | 'sent';
-export type CorrespondenceInboxView = 'all' | 'needs_action' | 'handled' | 'archived' | 'unread';
+export type CorrespondenceInboxView = 'all' | 'needs_action' | 'handled' | 'archived' | 'unread' | 'hidden';
 export type SecretaryInboxView = CorrespondenceInboxView | 'returned';
 
 export interface CorrespondenceMailboxSummary extends Omit<CorrespondenceDraftSummary, 'approvalStatus'> {
@@ -163,13 +164,17 @@ export type CorrespondenceTransitionAction =
   | 'SEND_TO_PRESIDENT'
   | 'SEND_TO_DIRECTOR'
   | 'MARK_DONE'
-  | 'ADMINISTRATIVE_CLOSE';
+  | 'ADMINISTRATIVE_CLOSE'
+  | 'CANCEL_CORRESPONDENCE'
+  | 'HIDE_OFFICE_CORRESPONDENCE'
+  | 'UNHIDE_OFFICE_CORRESPONDENCE';
 
 export interface CorrespondenceTransitionRequest {
   readonly action: CorrespondenceTransitionAction;
   readonly targetDepartmentCode?: string;
   readonly explanation?: string;
   readonly closureReason?: string;
+  readonly expectedSequence?: number;
 }
 
 export interface CorrespondenceTransitionResult {
@@ -347,10 +352,10 @@ export class CorrespondenceApiService {
     );
   }
   dispatchOffice(technicalId: string, expectedPresidentReviewRevision: number,
-      expectedOfficeRevision: number): Observable<{technicalId: string; dispatchId: string; state: 'WITH_DIRECTOR'}> {
-    return this.http.post<{technicalId: string; dispatchId: string; state: 'WITH_DIRECTOR'}>(
+      expectedOfficeRevision: number, officeOnly = false): Observable<{technicalId: string; dispatchId: string; state: 'WITH_DIRECTOR' | 'ARCHIVED'}> {
+    return this.http.post<{technicalId: string; dispatchId: string; state: 'WITH_DIRECTOR' | 'ARCHIVED'}>(
       `/alfresco/service/badea/office-dispatch/${encodeURIComponent(technicalId)}`,
-      { expectedPresidentReviewRevision, expectedOfficeRevision },
+      { expectedPresidentReviewRevision, expectedOfficeRevision, ...(officeOnly ? { officeOnly: true } : {}) },
     );
   }
 

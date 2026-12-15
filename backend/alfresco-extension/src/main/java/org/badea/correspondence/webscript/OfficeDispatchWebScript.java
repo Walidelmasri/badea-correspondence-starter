@@ -37,7 +37,10 @@ public final class OfficeDispatchWebScript extends AbstractWebScript {
         }
         try {
             JSONObject body=new JSONObject(req.getContent().getContent());
-            if (body.length()!=2) throw new IllegalArgumentException("Unexpected fields");
+            if (body.length() != (body.has("officeOnly") ? 3 : 2)
+                    || (body.has("officeOnly") && !(body.get("officeOnly") instanceof Boolean)))
+                throw new IllegalArgumentException("Unexpected fields");
+            boolean officeOnly = body.optBoolean("officeOnly", false);
             long president=revision(body,"expectedPresidentReviewRevision");
             long office=revision(body,"expectedOfficeRevision");
             var employee=employees.getCurrentEmployee();
@@ -47,14 +50,14 @@ public final class OfficeDispatchWebScript extends AbstractWebScript {
             }
             OfficeDispatchCommand command = new OfficeDispatchCommand(
                     id,president,office,employee.employeeId(),employee.nameEnglish(),
-                    employee.nameArabic());
+                    employee.nameArabic(), officeOnly);
             final var verifiedRole = role;
             String dispatchId = InstitutionalOfficeMutationScope.execute(
                     verifiedRole, () -> service.distribute(command, verifiedRole));
             JSONObject response=new JSONObject();
             response.put("technicalId",id);
             response.put("dispatchId",dispatchId);
-            response.put("state","WITH_DIRECTOR");
+            response.put("state", officeOnly ? "ARCHIVED" : "WITH_DIRECTOR");
             answer(resp,Status.STATUS_OK,null,response);
         } catch (CorrespondenceAuthorizationException forbidden) {
             answer(resp,Status.STATUS_FORBIDDEN,"CORRESPONDENCE_FORBIDDEN",null);

@@ -323,6 +323,18 @@ public final class AlfrescoCorrespondenceRepository
     }
 
     @Override
+    public void setOfficeHidden(String technicalId, boolean hidden, long expectedSequence) {
+        NodeRef parent = nodeLocator.locate(technicalId);
+        var state = readState(parent);
+        if (state == CorrespondenceState.DRAFT || state == CorrespondenceState.WITH_PRESIDENT_OFFICE
+                || readLastActionSequence(parent) != expectedSequence) {
+            throw new org.badea.correspondence.application.OfficeCompletionStateConflictException("Office correspondence changed; reload before hiding or restoring");
+        }
+        if (hidden) nodeService.setProperty(parent, qname("officeHiddenAtSequence"), expectedSequence);
+        else nodeService.removeProperty(parent, qname("officeHiddenAtSequence"));
+    }
+
+    @Override
     public void applyTransition(
             TransitionCorrespondenceCommand command,
             CorrespondenceState fromState,
@@ -359,6 +371,12 @@ public final class AlfrescoCorrespondenceRepository
                             + ".");
         }
 
+        if (fromState == CorrespondenceState.WITH_PRESIDENT_OFFICE
+                && Boolean.TRUE.equals(nodeService.getProperty(correspondence, qname("presidentOfficeOnly")))
+                && new AlfrescoCorrespondenceHistoryReader(nodeService, nodeLocator).latestActionIsPresidentReturn(command.technicalId())
+                && command.action() != CorrespondenceAction.MARK_DONE) {
+            throw new InvalidCorrespondenceTransitionException(fromState, command.actorRole(), command.action());
+        }
         // Re-read persisted assignments inside the same REQUIRED transaction.
         // A browser's earlier view is not authority to archive pending work.
         if (command.action() == CorrespondenceAction.ADMINISTRATIVE_CLOSE
@@ -379,6 +397,22 @@ public final class AlfrescoCorrespondenceRepository
         long currentSequence =
                 readLastActionSequence(
                         correspondence);
+        if (command.action() == CorrespondenceAction.CANCEL_CORRESPONDENCE) {
+            var actions = new AlfrescoCorrespondenceHistoryReader(nodeService, nodeLocator).list(command.technicalId());
+            var last = actions.isEmpty() ? null : actions.get(actions.size() - 1);
+            if (fromState != CorrespondenceState.WITH_PRESIDENT_OFFICE || toState != CorrespondenceState.CANCELLED
+                    || command.actorRole() != CorrespondenceActorRole.PRESIDENT_OFFICE || targetRole != null
+                    || command.explanation() == null || command.explanation().length() > 2000
+                    || !CorrespondenceActorRole.PRESIDENT_OFFICE.name().equals(nodeService.getProperty(correspondence, PROP_ASSIGNED_ROLE))
+                    || !new AlfrescoDepartmentAssignmentReader(nodeService).read(correspondence).isEmpty()
+                    || last == null || last.sequence() != currentSequence
+                    || !"DIRECTOR".equals(last.actorRole()) || !"SEND_TO_OFFICE".equals(last.actionType())
+                    || !"DRAFT".equals(last.fromState()) || !"WITH_PRESIDENT_OFFICE".equals(last.toState())
+                    || actions.stream().anyMatch(a -> "PRESIDENT".equals(a.actorRole())
+                        || "WITH_PRESIDENT".equals(a.fromState()) || "WITH_PRESIDENT".equals(a.toState()))) {
+                throw new InvalidCorrespondenceTransitionException(fromState, command.actorRole(), command.action());
+            }
+        }
 
         /*
          * The Office receives the correspondence both before and after the

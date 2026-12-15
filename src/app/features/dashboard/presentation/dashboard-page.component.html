@@ -152,7 +152,7 @@
                 <strong>{{ item.subject }}</strong>
                 <span>{{ item.documentNumber || labels().noNumber }} · {{ mailboxSenderName(item, translation.language()) }}</span>
               </div>
-              <span [class]="'recent-item__status ' + (item.state === 'ARCHIVED' ? 'recent-item__status--archived' : item.needsAction ? 'recent-item__status--action' : 'recent-item__status--handled')">
+              <span [class]="'recent-item__status ' + ((item.state === 'ARCHIVED' || item.state === 'CANCELLED') ? 'recent-item__status--archived' : item.needsAction ? 'recent-item__status--action' : 'recent-item__status--handled')">
                 {{ correspondenceStatus(item) }}
               </span>
               <time>{{ formattedDate(item.modifiedAt) }}</time>

@@ -56,5 +56,10 @@ public enum CorrespondenceAction {
      * <p>A closure reason will be required by the workflow/application
      * layer.</p>
      */
-    ADMINISTRATIVE_CLOSE
+    ADMINISTRATIVE_CLOSE,
+
+    CANCEL_CORRESPONDENCE,
+
+    HIDE_OFFICE_CORRESPONDENCE,
+    UNHIDE_OFFICE_CORRESPONDENCE
 }

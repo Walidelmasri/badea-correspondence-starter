@@ -235,6 +235,28 @@ public final class AlfrescoIncomingNotificationWorker implements ApplicationCont
                         Instant time = instant(child, "actedAt");
                         if (time == null || time.isBefore(activatedAt)) continue;
                         String action = text(child, "actionType");
+                        if ("CANCEL_CORRESPONDENCE".equals(action)) {
+                            // The cancellation is terminal, not a new assignment. Notify only
+                            // the original submitting Director if still eligible in that unit.
+                            String sender = null;
+                            for (ChildAssociationRef prior : children) {
+                                NodeRef original = prior.getChildRef();
+                                if (TYPE_ACTION.equals(nodes.getType(original))
+                                        && "SEND_TO_OFFICE".equals(text(original, "actionType"))
+                                        && "DRAFT".equals(text(original, "fromState"))
+                                        && "DIRECTOR".equals(text(original, "actorRole"))) {
+                                    sender = text(original, "actorEmployeeId");
+                                    break;
+                                }
+                            }
+                            DepartmentCode unit = originUnit(correspondence);
+                            if (sender != null && unit != null) {
+                                found.add(new Event(correspondence, "ACTION-" + child.getId(), Kind.CANCELLED,
+                                    CorrespondenceActorRole.DIRECTOR, unit, text(child, "actorEmployeeId"), sender,
+                                    reference, subject, text(child, "explanation")));
+                            }
+                            continue;
+                        }
                         String target = text(child, "targetRole");
                         CorrespondenceActorRole role;
                         try { role = target == null ? null : CorrespondenceActorRole.valueOf(target); }
@@ -354,6 +376,8 @@ public final class AlfrescoIncomingNotificationWorker implements ApplicationCont
             case DEPARTMENT_SECRETARIES -> recipients.resolveUnitSecretaries(event.department(), event.actorEmployeeId());
             case MANAGER_REQUEST, ROUND_REQUEST -> recipients.resolveApprovalManagers(event.department(), event.role(), event.actorEmployeeId());
             case INCOMING, DEPARTMENT_MANAGER_RETURN -> recipients.resolve(event.role(), event.department(), event.actorEmployeeId());
+            case CANCELLED -> recipients.resolve(CorrespondenceActorRole.DIRECTOR, event.department(), event.actorEmployeeId())
+                    .stream().filter(r -> r.employeeId().equals(event.targetEmployeeId())).toList();
         };
     }
 
@@ -459,7 +483,7 @@ public final class AlfrescoIncomingNotificationWorker implements ApplicationCont
     enum Kind {
         INCOMING, MANAGER_REQUEST, SECRETARY_RETURN, SECRETARY_APPROVED,
         DEPARTMENT_SECRETARIES, DEPARTMENT_MANAGER_RETURN,
-        ROUND_REQUEST, ROUND_RETURN, ROUND_APPROVED
+        ROUND_REQUEST, ROUND_RETURN, ROUND_APPROVED, CANCELLED
     }
 
     record Event(NodeRef correspondence, String eventKey, Kind kind,

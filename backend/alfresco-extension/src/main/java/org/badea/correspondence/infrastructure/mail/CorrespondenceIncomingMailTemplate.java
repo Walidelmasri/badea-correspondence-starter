@@ -102,6 +102,10 @@ public final class CorrespondenceIncomingMailTemplate {
                 "Correspondence approved", "تمت الموافقة على مراسلتك",
                 "The manager approved your correspondence.",
                 "وافق المدير على مراسلتك.");
+            case "CANCELLED" -> new Notice(
+                "Correspondence cancelled", "تم إلغاء المراسلة",
+                "President’s Office cancelled your correspondence before presidential review.",
+                "ألغى مكتب الرئيس المراسلة قبل عرضها على الرئيس.");
             case "DEPARTMENT_MANAGER_RETURN" -> new Notice(
                 "Correspondence returned to your department", "مراسلة معادة إلى إدارتك",
                 "President's Office returned correspondence to your department for action.",
@@ -174,7 +178,7 @@ public final class CorrespondenceIncomingMailTemplate {
             case "MANAGER_REQUEST" -> "/inbox?view=needs_action&pending=" + technicalId;
             case "ROUND_REQUEST" -> "/inbox?view=needs_action&round=" + technicalId;
             case "SECRETARY_RETURN" -> "/secretary/new?draft=" + technicalId;
-            case "SECRETARY_APPROVED", "ROUND_APPROVED" -> "/sent?open=" + technicalId;
+            case "SECRETARY_APPROVED", "ROUND_APPROVED", "CANCELLED" -> "/sent?open=" + technicalId;
             case "INCOMING", "DEPARTMENT_MANAGER_RETURN", "DEPARTMENT_SECRETARIES", "ROUND_RETURN" ->
                 "/inbox?view=all&open=" + technicalId;
             default -> throw new IllegalArgumentException("Unsupported notification link kind");

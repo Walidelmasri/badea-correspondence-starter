@@ -402,13 +402,12 @@
                             }}
                         </strong>
 
-                        <span>
-                            {{
-                            translation.text()
-                                .presidentReview.defaultRecipient
-                            }}
-                        </span>
+
                     </div>
+                    <label class="office-only-checkbox">
+                        <input type="checkbox" [checked]="officeOnly()" (change)="setOfficeOnly($event)" />
+                        {{ translation.language() === 'ar' ? 'مكتب الرئيس فقط' : "President’s Office only" }}
+                    </label>
                 </div>
 
                 <div class="choice-grid">
@@ -422,6 +421,7 @@
                             [class.choice-chip--selected]="
                                 recipientSelected(recipient.id)
                             "
+                            [disabled]="officeOnly()"
                             (click)="toggleRecipient(recipient.id)"
                         >
                             <span>
@@ -573,6 +573,7 @@
                                 [class.choice-chip--selected]="
                                     copyRecipientSelected(recipient.id)
                                 "
+                                [disabled]="officeOnly()"
                                 (click)="toggleCopyRecipient(recipient.id)"
                             >
                                 {{ recipientLabel(recipient) }}

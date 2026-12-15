@@ -11,6 +11,23 @@ class CorrespondenceWorkflowServiceTest {
             new CorrespondenceWorkflowService();
 
     @Test
+    void cancellationIsTerminalAndRestrictedToOffice() {
+        assertEquals(CorrespondenceState.CANCELLED, workflow.nextState(CorrespondenceState.WITH_PRESIDENT_OFFICE,
+                CorrespondenceActorRole.PRESIDENT_OFFICE, CorrespondenceAction.CANCEL_CORRESPONDENCE));
+        for (var state : CorrespondenceState.values()) {
+            if (state != CorrespondenceState.WITH_PRESIDENT_OFFICE) {
+                assertThrows(InvalidCorrespondenceTransitionException.class, () -> workflow.nextState(state,
+                        CorrespondenceActorRole.PRESIDENT_OFFICE, CorrespondenceAction.CANCEL_CORRESPONDENCE));
+            }
+        }
+        for (var role : CorrespondenceActorRole.values()) {
+            for (var action : CorrespondenceAction.values()) {
+                assertThrows(InvalidCorrespondenceTransitionException.class, () -> workflow.nextState(CorrespondenceState.CANCELLED, role, action));
+            }
+        }
+    }
+
+    @Test
     void executiveOriginatorsMaySendOnlyTheirDraftToOfficeAtWorkflowLevel() {
         for (var role : new CorrespondenceActorRole[] {
                 CorrespondenceActorRole.PRESIDENT }) {

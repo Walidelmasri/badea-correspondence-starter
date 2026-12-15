@@ -9,14 +9,18 @@ export type CorrespondenceAction =
   | 'SEND_TO_PRESIDENT'
   | 'SEND_TO_DIRECTOR'
   | 'MARK_DONE'
-  | 'ADMINISTRATIVE_CLOSE';
+  | 'ADMINISTRATIVE_CLOSE'
+  | 'CANCEL_CORRESPONDENCE'
+  | 'HIDE_OFFICE_CORRESPONDENCE'
+  | 'UNHIDE_OFFICE_CORRESPONDENCE';
 
 export type CorrespondenceState =
   | 'DRAFT'
   | 'WITH_PRESIDENT_OFFICE'
   | 'WITH_PRESIDENT'
   | 'WITH_DIRECTOR'
-  | 'ARCHIVED';
+  | 'ARCHIVED'
+  | 'CANCELLED';
 
 export interface CorrespondenceTransitionRequest {
   readonly action:

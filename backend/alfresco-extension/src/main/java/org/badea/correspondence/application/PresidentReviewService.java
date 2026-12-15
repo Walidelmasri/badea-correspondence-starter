@@ -57,6 +57,7 @@ public final class PresidentReviewService {
                 command.technicalId(),
                 actorRole);
 
+        OfficeOnlyReview.selected(command.json());
         return reviewStateRepository.save(
                 command);
     }

@@ -67,6 +67,7 @@ export function updatePresidentReviewPdfInk(
  */
 export interface PresidentReviewDraftState {
   readonly schemaVersion: 1;
+  readonly officeOnly?: boolean;
   readonly selectedRecipientIds: readonly string[];
   readonly selectedCopyRecipientIds: readonly string[];
   readonly selectedActionCodes:
@@ -135,6 +136,7 @@ export function normalizePresidentReviewDraftState(
 
   return {
     schemaVersion: 1,
+    ...(value['officeOnly'] === true ? { officeOnly: true } : {}),
     selectedRecipientIds: stringArray(value['selectedRecipientIds']),
     selectedCopyRecipientIds: stringArray(value['selectedCopyRecipientIds']),
     selectedActionCodes: stringArray(value['selectedActionCodes'])

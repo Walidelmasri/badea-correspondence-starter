@@ -29,7 +29,17 @@ public final class OfficeDistributionPlanner {
             if (p.getInt("schemaVersion") != 1) {
                 throw new IllegalArgumentException("Unsupported President review schema");
             }
-            DistributionRecipients recipients = DistributionRecipients.merge(
+            boolean officeOnly = OfficeOnlyReview.selected(president.json());
+            DistributionRecipients recipients;
+            if (officeOnly) {
+                if (o.getJSONArray("selectedRecipientIds").length() != 0
+                        || o.getJSONArray("selectedCopyRecipientIds").length() != 0
+                        || !o.getString("otherRecipient").isBlank()) {
+                    throw new IllegalArgumentException("Office-only review cannot be distributed");
+                }
+                // The Office is the actual printed recipient, not a departmental assignment.
+                recipients = new DistributionRecipients(List.of(new DepartmentCode("101")), List.of());
+            } else recipients = DistributionRecipients.merge(
                     codes(p.getJSONArray("selectedRecipientIds")),
                     codes(p.getJSONArray("selectedCopyRecipientIds")),
                     codes(o.getJSONArray("selectedRecipientIds")),

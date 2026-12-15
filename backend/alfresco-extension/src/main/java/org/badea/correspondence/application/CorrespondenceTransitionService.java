@@ -79,6 +79,21 @@ public final class CorrespondenceTransitionService {
                 repository.getAccessContext(
                         command.technicalId());
 
+        if (command.action() == CorrespondenceAction.CANCEL_CORRESPONDENCE) {
+            if (command.actorRole() != CorrespondenceActorRole.PRESIDENT_OFFICE
+                    || accessContext.state() != CorrespondenceState.WITH_PRESIDENT_OFFICE
+                    || accessContext.assignedRole() != CorrespondenceActorRole.PRESIDENT_OFFICE
+                    || !accessContext.assignments().isEmpty()
+                    || accessContext.participation().stream().noneMatch(a -> a.actorRole() == CorrespondenceActorRole.DIRECTOR
+                        && a.targetRole() == CorrespondenceActorRole.PRESIDENT_OFFICE)
+                    || accessContext.participation().stream().anyMatch(a -> a.actorRole() == CorrespondenceActorRole.PRESIDENT
+                        || a.targetRole() == CorrespondenceActorRole.PRESIDENT)) {
+                throw new CorrespondenceAuthorizationException("Cancellation is only allowed before presidential delivery");
+            }
+            if (command.explanation() == null || command.explanation().length() > 2000)
+                throw new IllegalArgumentException("Cancellation requires a reason of up to 2000 characters");
+        }
+
         // Distribution is a separate transactional operation. The legacy transition API
         // may not fabricate a fan-out without persisted assignments/action sheet.
         if (command.action() == CorrespondenceAction.DISTRIBUTE_TO_DEPARTMENTS) {
@@ -170,13 +185,15 @@ public final class CorrespondenceTransitionService {
             } catch (RuntimeException failure) {
                 throw new IllegalStateException("Correspondence submission was not committed", failure);
             }
-        } else if (distributedClosure) {
+        } else if (distributedClosure || command.action() == CorrespondenceAction.CANCEL_CORRESPONDENCE) {
             // A Web Script can catch domain failures; force storage failures to
             // escape the REQUIRED transaction rather than commit a partial archive.
             try {
                 repository.applyTransition(command, accessContext.state(), nextState, targetRole);
             } catch (RuntimeException failure) {
-                throw new IllegalStateException("Distributed administrative closure was not committed", failure);
+                if (command.action() == CorrespondenceAction.CANCEL_CORRESPONDENCE
+                        && failure instanceof org.badea.correspondence.workflow.InvalidCorrespondenceTransitionException) throw failure;
+                throw new IllegalStateException("Office closure was not committed", failure);
             }
         } else {
             repository.applyTransition(command, accessContext.state(), nextState, targetRole);
@@ -185,6 +202,30 @@ public final class CorrespondenceTransitionService {
         return nextState;
     }
 
+
+    public CorrespondenceState setOfficeHidden(TransitionCorrespondenceCommand command, long expectedSequence) {
+        if (command.actorRole() != CorrespondenceActorRole.PRESIDENT_OFFICE
+                || (command.action() != CorrespondenceAction.HIDE_OFFICE_CORRESPONDENCE
+                    && command.action() != CorrespondenceAction.UNHIDE_OFFICE_CORRESPONDENCE)) {
+            throw new CorrespondenceAuthorizationException("Office visibility is restricted to the Office");
+        }
+        if (expectedSequence < 1 || command.targetDepartmentCode() != null
+                || command.explanation() != null || command.closureReason() != null)
+            throw new IllegalArgumentException("Invalid Office visibility request");
+        var context = repository.getAccessContext(command.technicalId());
+        if (context.state() == CorrespondenceState.DRAFT
+                || context.state() == CorrespondenceState.WITH_PRESIDENT_OFFICE
+                || context.participation().stream().noneMatch(a -> a.targetRole() == CorrespondenceActorRole.PRESIDENT_OFFICE)) {
+            throw new CorrespondenceAuthorizationException("Only handled Office correspondence may be hidden or restored");
+        }
+        try {
+            repository.setOfficeHidden(command.technicalId(), command.action() == CorrespondenceAction.HIDE_OFFICE_CORRESPONDENCE, expectedSequence);
+        } catch (RuntimeException failure) {
+            if (failure instanceof OfficeCompletionStateConflictException) throw failure;
+            throw new IllegalStateException("Office visibility change could not be committed", failure);
+        }
+        return context.state();
+    }
 
     private void authorizeDirectPresidentSubmission(
             TransitionCorrespondenceCommand command,
@@ -269,7 +310,7 @@ public final class CorrespondenceTransitionService {
             case WITH_DIRECTOR ->
                     CorrespondenceActorRole.DIRECTOR;
 
-            case DRAFT, ARCHIVED ->
+            case DRAFT, ARCHIVED, CANCELLED ->
                     null;
         };
     }

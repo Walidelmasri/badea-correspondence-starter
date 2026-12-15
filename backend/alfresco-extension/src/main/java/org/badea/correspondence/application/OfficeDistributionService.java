@@ -63,8 +63,9 @@ public final class OfficeDistributionService {
         Objects.requireNonNull(command);
         if (role != CorrespondenceActorRole.PRESIDENT_OFFICE) throw forbidden();
         // A retry after a lost HTTP response is safe only for the identical frozen revisions.
-        var already = persistence.dispatchId(command.technicalId(),
-                command.expectedPresidentRevision(), command.expectedOfficeRevision());
+        var already = command.officeOnly()
+                ? persistence.officeOnlyCompletionId(command.technicalId(), command.expectedPresidentRevision(), command.expectedOfficeRevision())
+                : persistence.dispatchId(command.technicalId(), command.expectedPresidentRevision(), command.expectedOfficeRevision());
         if (already.isPresent()) return already.get();
         CorrespondenceAccessContext context = correspondence.getAccessContext(command.technicalId());
         if (context.state() != CorrespondenceState.WITH_PRESIDENT_OFFICE
@@ -77,6 +78,9 @@ public final class OfficeDistributionService {
         if (review.revision() != command.expectedPresidentRevision()
                 || completion.revision() != command.expectedOfficeRevision()) {
             throw new OfficeCompletionStateConflictException("Dispatch source revisions changed; reload Office Completion");
+        }
+        if (OfficeOnlyReview.selected(review.json()) != command.officeOnly()) {
+            throw new IllegalArgumentException("Dispatch mode does not match presidential instruction");
         }
         OfficeDistributionPlan plan = planner.plan(review, completion);
         var to = new ArrayList<DepartmentDirectoryEntry>();
@@ -107,10 +111,19 @@ public final class OfficeDistributionService {
             throw new IllegalStateException("Official action sheet renderer produced invalid PDF");
         }
         var assignments = new ArrayList<DepartmentAssignment>();
-        for (var entry : to) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.TO, now));
-        for (var entry : copy) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.COPY, now));
+        if (!command.officeOnly()) {
+            for (var entry : to) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.TO, now));
+            for (var entry : copy) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.COPY, now));
+        }
         // Repository persists sheet, assignments, and workflow history in one REQUIRED Alfresco transaction.
         // Any runtime failure must escape the web script to force rollback (including PDF bytes).
+        if (command.officeOnly()) {
+            try {
+                return persistence.distribute(command, plan, pdf, List.copyOf(assignments));
+            } catch (RuntimeException failure) {
+                throw new IllegalStateException("Office-only completion was not committed", failure);
+            }
+        }
         return persistence.distribute(command, plan, pdf, List.copyOf(assignments));
     }
 

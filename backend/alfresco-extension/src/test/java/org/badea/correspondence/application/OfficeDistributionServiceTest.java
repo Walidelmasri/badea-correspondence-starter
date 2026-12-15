@@ -49,6 +49,37 @@ class OfficeDistributionServiceTest {
                 CorrespondenceState.WITH_PRESIDENT_OFFICE,"Example",null,null,null,null,"117","Author",null,List.of()));
     }
 
+    private OfficeDispatchCommand officeOnlyCommand() {
+        when(president.find(command.technicalId())).thenReturn(Optional.of(new PresidentReviewState(5,
+                "{\"schemaVersion\":1,\"officeOnly\":true,\"selectedRecipientIds\":[],\"selectedCopyRecipientIds\":[],\"selectedActionCodes\":[]}")));
+        when(office.find(command.technicalId())).thenReturn(Optional.of(new OfficeCompletionState(2,5,
+                "{\"schemaVersion\":1,\"selectedRecipientIds\":[],\"selectedCopyRecipientIds\":[],\"selectedActionCodes\":[],\"otherRecipient\":\"\",\"otherAction\":\"\",\"typedExplanation\":\"\",\"officeNotes\":\"\"}",
+                "99","Office Clerk",null,clock.instant())));
+        var code = new DepartmentCode("101");
+        when(departments.requireDepartment(code)).thenReturn(new DepartmentDirectoryEntry(code,"President's Office","مكتب الرئيس"));
+        when(storage.officeOnlyCompletionId(command.technicalId(),5,2)).thenReturn(Optional.empty());
+        return new OfficeDispatchCommand(command.technicalId(),5,2,command.actorEmployeeId(),command.actorNameEnglish(),null,true);
+    }
+
+    @Test void officeOnlyUsesOfficialRendererWithoutDepartmentAssignments() {
+        var done = officeOnlyCommand();
+        when(pdf.render(any(),any(),anyList(),anyList(),any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(done),any(),any(),eq(List.of()))).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            assertEquals(List.of(new DepartmentCode("101")),plan.recipients().to());
+            assertTrue(plan.recipients().copy().isEmpty());
+            return "done";
+        });
+        assertEquals("done",service.distribute(done,CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verify(storage).distribute(eq(done),any(),any(),eq(List.of()));
+    }
+
+    @Test void officeOnlyCannotUseNormalDistribution() {
+        officeOnlyCommand();
+        assertThrows(IllegalArgumentException.class, () -> service.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verifyNoInteractions(pdf);
+    }
+
     @Test void dispatchMergesToCopyAndWritesOneImmutableHandoff() {
         when(pdf.render(any(),any(),anyList(),anyList(),any())).thenReturn("%PDF-example".getBytes());
         when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {

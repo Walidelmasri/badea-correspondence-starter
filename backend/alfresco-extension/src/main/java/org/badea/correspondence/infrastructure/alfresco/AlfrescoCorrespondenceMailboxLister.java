@@ -122,7 +122,8 @@ public final class AlfrescoCorrespondenceMailboxLister {
         if (!"all".equals(view) && !"needs_action".equals(view)
                 && !"handled".equals(view) && !"archived".equals(view)
                 && !"unread".equals(view)
-                && !(secretaryProjection && "returned".equals(view)))
+                && !(secretaryProjection && "returned".equals(view))
+                && !(role == CorrespondenceActorRole.PRESIDENT_OFFICE && !secretaryProjection && "inbox".equals(box) && "hidden".equals(view)))
             throw new IllegalArgumentException("Invalid inbox view");
 
         BoundedMailboxPageCollector<MailboxSummary> matches = new BoundedMailboxPageCollector<>(
@@ -277,11 +278,16 @@ public final class AlfrescoCorrespondenceMailboxLister {
             };
             if (!included) continue;
             if ("inbox".equals(box)) {
+                if (role == CorrespondenceActorRole.PRESIDENT_OFFICE && !secretaryProjection) {
+                    boolean hidden = !actionable && state != CorrespondenceState.WITH_PRESIDENT_OFFICE
+                            && isOfficeHidden(node);
+                    if (hidden != "hidden".equals(view)) continue;
+                }
                 boolean matchesView = switch (view) {
                     case "needs_action" -> actionable;
                     case "handled" -> !actionable && (!secretaryProjection || !active)
-                            && state != CorrespondenceState.ARCHIVED;
-                    case "archived" -> state == CorrespondenceState.ARCHIVED;
+                            && !state.isTerminal();
+                    case "archived" -> state.isTerminal();
                     default -> true;
                 };
                 if (!matchesView) continue;
@@ -407,6 +413,13 @@ public final class AlfrescoCorrespondenceMailboxLister {
                 latest = action.actedAt();
         }
         return latest;
+    }
+
+    private boolean isOfficeHidden(NodeRef node) {
+        Object hidden = nodes.getProperty(node, QName.createQName(NS, "officeHiddenAtSequence"));
+        if (!(hidden instanceof Number sequence) || sequence.longValue() < 1) return false;
+        Object latest = nodes.getProperty(node, QName.createQName(NS, "lastActionSequence"));
+        return latest instanceof Number current && current.longValue() == sequence.longValue();
     }
 
     private boolean isAssigned(NodeRef node, CorrespondenceState state,

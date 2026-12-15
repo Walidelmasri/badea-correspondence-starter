@@ -1,6 +1,6 @@
 <section class="office-completion" aria-labelledby="office-completion-title">
   <h3 id="office-completion-title">{{ labels().title }}</h3>
-  <p>{{ labels().description }}</p>
+  @if (!officeOnly()) { <p>{{ labels().description }}</p> }
   @if (loading()) {
     <p role="status">{{ labels().loading }}</p>
   } @else if (error()) {
@@ -11,6 +11,7 @@
       <section class="office-completion__original">
         <h4>{{ labels().presidentOriginal }}</h4>
         <div><strong>{{ labels().to }}</strong>
+          @if (officeOnly()) { <span class="office-tag">{{ translation.language() === 'ar' ? 'مكتب الرئيس فقط' : "President’s Office only" }}</span> }
           @for (id of original.selectedRecipientIds; track id) { <span class="office-tag">{{ name(id) }}</span> }
         </div>
         <div><strong>{{ labels().copy }}</strong>
@@ -27,6 +28,7 @@
     }
     <section class="office-completion__additions">
       <h4>{{ labels().officeAdditions }}</h4>
+      @if (!officeOnly()) {
       <h5>{{ labels().to }}</h5>
       <div class="office-completion__choices">
         @for (department of departments(); track department.code) {
@@ -49,6 +51,7 @@
           </label>
         }
       </div>
+      }
       <h5>{{ labels().actionsTitle }}</h5>
       <div class="office-completion__choices">
         @for (action of actions; track action) {
@@ -60,10 +63,12 @@
           </label>
         }
       </div>
+      @if (!officeOnly()) {
       <label class="office-completion__field">{{ labels().otherRecipient }}
         <input type="text" maxlength="2000" [value]="additions.otherRecipient"
           [disabled]="saving() || locked()" (input)="change('otherRecipient',$event)" />
       </label>
+      }
       <label class="office-completion__field">{{ labels().otherAction }}
         <input type="text" maxlength="2000" [value]="additions.otherAction"
           [disabled]="saving() || locked()" (input)="change('otherAction',$event)" />
@@ -77,18 +82,18 @@
           [disabled]="saving() || locked()" (input)="change('officeNotes',$event)"></textarea>
       </label>
       @if (notice(); as status) {
-        <p role="status">{{ labels().status[status] }}</p>
+        <p role="status">{{ officeOnly() && status === 'sent' ? (translation.language() === 'ar' ? 'تم الإنجاز' : 'Completed') : labels().status[status] }}</p>
       }
       <div class="office-completion__footer">
         <button type="button" class="office-completion__save" [disabled]="saving() || locked()" (click)="save()">
           {{ saving() ? labels().saving : labels().save }}
         </button>
         <button type="button" class="office-completion__save"
-          [disabled]="saving() || dispatching() || locked() || dirty() || !hasSavedRevision()"
+          [disabled]="saving() || dispatching() || locked() || (!officeOnly() && (dirty() || !hasSavedRevision()))"
           (click)="dispatch()">
-          {{ dispatching() ? labels().dispatching : labels().dispatch }}
+          {{ officeOnly() ? (translation.language() === 'ar' ? 'تم الإنجاز' : 'Mark as Done') : (dispatching() ? labels().dispatching : labels().dispatch) }}
         </button>
-        @if (dirty()) { <span role="status">{{ labels().saveBeforeDispatch }}</span> }
+        @if (dirty() && !officeOnly()) { <span role="status">{{ labels().saveBeforeDispatch }}</span> }
         @if (locked()) { <button type="button" (click)="load(technicalId())">{{ labels().reload }}</button> }
       </div>
     </section>
