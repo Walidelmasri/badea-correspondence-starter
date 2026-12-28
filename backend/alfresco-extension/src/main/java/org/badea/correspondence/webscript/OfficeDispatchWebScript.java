@@ -52,12 +52,12 @@ public final class OfficeDispatchWebScript extends AbstractWebScript {
                     id,president,office,employee.employeeId(),employee.nameEnglish(),
                     employee.nameArabic(), officeOnly);
             final var verifiedRole = role;
-            String dispatchId = InstitutionalOfficeMutationScope.execute(
+            var dispatch = InstitutionalOfficeMutationScope.execute(
                     verifiedRole, () -> service.distribute(command, verifiedRole));
             JSONObject response=new JSONObject();
             response.put("technicalId",id);
-            response.put("dispatchId",dispatchId);
-            response.put("state", officeOnly ? "ARCHIVED" : "WITH_DIRECTOR");
+            response.put("dispatchId",dispatch.dispatchId());
+            response.put("state", dispatch.state().name());
             answer(resp,Status.STATUS_OK,null,response);
         } catch (CorrespondenceAuthorizationException forbidden) {
             answer(resp,Status.STATUS_FORBIDDEN,"CORRESPONDENCE_FORBIDDEN",null);

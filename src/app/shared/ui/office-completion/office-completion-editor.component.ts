@@ -6,6 +6,7 @@ import { CorrespondenceDepartment } from '../../../core/correspondence/correspon
 import { TranslationService } from '../../../core/i18n/translation.service';
 import { PresidentReviewDraftState, normalizePresidentReviewDraftState } from '../../../features/president-review/domain/president-review-state.model';
 import { CorrespondenceApiService, OfficeCompletionDraft } from '../../data-access/correspondence-api.service';
+import { officeCompletionRouting } from './office-completion-routing';
 
 function empty(): OfficeCompletionDraft {
   return { schemaVersion: 1, selectedRecipientIds: [], selectedCopyRecipientIds: [],
@@ -37,6 +38,11 @@ export class OfficeCompletionEditorComponent {
   readonly president = signal<PresidentReviewDraftState | null>(null);
   readonly office = signal<OfficeCompletionDraft | null>(null);
   readonly officeOnly = computed(() => this.president()?.officeOnly === true);
+  private readonly routing = computed(() => officeCompletionRouting(this.president(), this.office()));
+  readonly hasCopies = computed(() => this.routing().hasCopies);
+  readonly completesInOffice = computed(() => this.routing().completesInOffice);
+  readonly unresolvedOther = computed(() => this.routing().unresolvedOther);
+  readonly completed = signal(false);
   readonly actions = ACTIONS;
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -61,7 +67,7 @@ export class OfficeCompletionEditorComponent {
     const version = ++this.requestVersion;
     this.loading.set(true); this.error.set(false);
     this.office.set(null); this.president.set(null);
-    this.notice.set(null); this.locked.set(false);
+    this.notice.set(null); this.locked.set(false); this.completed.set(false);
     try {
       const [president, office, departments] = await Promise.all([
         firstValueFrom(this.correspondence.getPresidentReview<PresidentReviewDraftState>(id)),
@@ -87,6 +93,9 @@ export class OfficeCompletionEditorComponent {
   }
 
   name(code: string): string {
+    if (code === 'other') return this.translation.language() === 'ar' ? 'أخرى' : 'Other';
+    if (code === '101' && !this.departments().some(department => department.code === '101'))
+      return this.translation.text().presidentReview.presidentOffice;
     const dept = this.departments().find(d => d.code === code);
     if (!dept) return code;
     return this.translation.language() === 'ar'
@@ -99,7 +108,7 @@ export class OfficeCompletionEditorComponent {
     return this.office()?.[field].includes(id) ?? false;
   }
   toggle(field: 'selectedRecipientIds' | 'selectedCopyRecipientIds' | 'selectedActionCodes', id: string): void {
-    if (this.saving() || this.locked() || (this.officeOnly() && field !== 'selectedActionCodes')) return;
+    if (this.saving() || this.locked() || (this.officeOnly() && field === 'selectedRecipientIds')) return;
     this.office.update(current => {
       if (!current) return null;
       const values = current[field];
@@ -121,13 +130,19 @@ export class OfficeCompletionEditorComponent {
   }
 
   async dispatch(): Promise<void> {
-    if (this.presidentRevision < 1 || this.saving() || this.dispatching() || this.locked() || this.loading()) return;
+    if (this.presidentRevision < 1 || this.saving() || this.dispatching() || this.locked() || this.loading()
+        || this.unresolvedOther()) return;
     const versionBeforeSave = this.requestVersion;
-    if (!this.officeOnly() && (this.revision < 1 || this.dirty())) return;
-    if (!window.confirm(this.officeOnly()
-      ? (this.translation.language() === 'ar' ? 'إنهاء المراسلة؟' : 'Mark correspondence as done?')
-      : this.labels().confirmDispatch)) return;
-    if (this.officeOnly() && (this.revision < 1 || this.dirty())) {
+    const completes = this.completesInOffice();
+    if (!completes && (this.revision < 1 || this.dirty())) return;
+    const arabic = this.translation.language() === 'ar';
+    const confirmation = completes
+      ? (this.hasCopies()
+        ? (arabic ? 'إرسال النسخ وإنهاء المراسلة؟' : 'Send informational copies and mark correspondence as done?')
+        : (arabic ? 'إنهاء المراسلة؟' : 'Mark correspondence as done?'))
+      : this.labels().confirmDispatch;
+    if (!window.confirm(confirmation)) return;
+    if (completes && (this.revision < 1 || this.dirty())) {
       await this.save();
       if (versionBeforeSave !== this.requestVersion || this.notice() !== 'saved' || this.locked() || this.dirty()) return;
     }
@@ -136,8 +151,9 @@ export class OfficeCompletionEditorComponent {
     this.dispatching.set(true);
     this.notice.set(null);
     try {
-      await firstValueFrom(this.api.dispatchOffice(id, this.presidentRevision, this.revision, this.officeOnly()));
+      const result = await firstValueFrom(this.api.dispatchOffice(id, this.presidentRevision, this.revision, this.officeOnly()));
       if (version !== this.requestVersion) return;
+      this.completed.set(result.state === 'ARCHIVED');
       this.locked.set(true);
       this.notice.set('sent');
       this.dispatched.emit();

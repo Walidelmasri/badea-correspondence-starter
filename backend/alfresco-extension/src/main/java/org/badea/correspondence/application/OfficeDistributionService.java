@@ -59,14 +59,29 @@ public final class OfficeDistributionService {
         this.signatureStore = signatureStore;
     }
 
-    public String distribute(OfficeDispatchCommand command, CorrespondenceActorRole role) {
+    public record DispatchResult(String dispatchId, CorrespondenceState state) { }
+
+    public DispatchResult distribute(OfficeDispatchCommand command, CorrespondenceActorRole role) {
         Objects.requireNonNull(command);
         if (role != CorrespondenceActorRole.PRESIDENT_OFFICE) throw forbidden();
         // A retry after a lost HTTP response is safe only for the identical frozen revisions.
-        var already = command.officeOnly()
-                ? persistence.officeOnlyCompletionId(command.technicalId(), command.expectedPresidentRevision(), command.expectedOfficeRevision())
-                : persistence.dispatchId(command.technicalId(), command.expectedPresidentRevision(), command.expectedOfficeRevision());
-        if (already.isPresent()) return already.get();
+        var completed = persistence.officeOnlyCompletionId(command.technicalId(),
+                command.expectedPresidentRevision(), command.expectedOfficeRevision());
+        if (completed.isPresent()) {
+            // Both explicit Office-only and Office-completed copy deliveries use
+            // the existing completion marker. Replays must match the saved mode.
+            PresidentReviewState saved = president.find(command.technicalId())
+                    .orElseThrow(() -> new IllegalArgumentException("Presidential review missing"));
+            if (saved.revision() != command.expectedPresidentRevision()
+                    || OfficeOnlyReview.selected(saved.json()) != command.officeOnly())
+                throw new IllegalArgumentException("Dispatch mode does not match presidential instruction");
+            return new DispatchResult(completed.get(), CorrespondenceState.ARCHIVED);
+        }
+        if (!command.officeOnly()) {
+            var already = persistence.dispatchId(command.technicalId(),
+                    command.expectedPresidentRevision(), command.expectedOfficeRevision());
+            if (already.isPresent()) return new DispatchResult(already.get(), CorrespondenceState.WITH_DIRECTOR);
+        }
         CorrespondenceAccessContext context = correspondence.getAccessContext(command.technicalId());
         if (context.state() != CorrespondenceState.WITH_PRESIDENT_OFFICE
                 || context.assignedRole() != CorrespondenceActorRole.PRESIDENT_OFFICE
@@ -111,20 +126,20 @@ public final class OfficeDistributionService {
             throw new IllegalStateException("Official action sheet renderer produced invalid PDF");
         }
         var assignments = new ArrayList<DepartmentAssignment>();
-        if (!command.officeOnly()) {
-            for (var entry : to) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.TO, now));
-            for (var entry : copy) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.COPY, now));
+        for (var entry : to) {
+            if (!DistributionRecipients.PRESIDENT_OFFICE.equals(entry.code()))
+                assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.TO, now));
         }
+        for (var entry : copy) assignments.add(newAssignment(command, entry.code(), DepartmentRecipientType.COPY, now));
         // Repository persists sheet, assignments, and workflow history in one REQUIRED Alfresco transaction.
         // Any runtime failure must escape the web script to force rollback (including PDF bytes).
-        if (command.officeOnly()) {
-            try {
-                return persistence.distribute(command, plan, pdf, List.copyOf(assignments));
-            } catch (RuntimeException failure) {
-                throw new IllegalStateException("Office-only completion was not committed", failure);
-            }
+        try {
+            String id = persistence.distribute(command, plan, pdf, List.copyOf(assignments));
+            return new DispatchResult(id, plan.recipients().completesInOffice()
+                    ? CorrespondenceState.ARCHIVED : CorrespondenceState.WITH_DIRECTOR);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Office dispatch was not committed", failure);
         }
-        return persistence.distribute(command, plan, pdf, List.copyOf(assignments));
     }
 
     private DepartmentAssignment newAssignment(OfficeDispatchCommand command,

@@ -11,10 +11,10 @@ public final class OfficeOnlyReview {
         if (!review.has("officeOnly")) return false;
         Object value = review.get("officeOnly");
         if (!(value instanceof Boolean selected)) throw new IllegalArgumentException("Invalid Office-only instruction");
+        if (selected) review.getJSONArray("selectedCopyRecipientIds"); // Copies remain permitted.
         if (selected && (review.getJSONArray("selectedRecipientIds").length() != 0
-                || review.getJSONArray("selectedCopyRecipientIds").length() != 0
                 || !review.optString("otherRecipient", "").isBlank())) {
-            throw new IllegalArgumentException("Office-only review cannot select other recipients");
+            throw new IllegalArgumentException("Office-only review cannot select other primary recipients");
         }
         return selected;
     }

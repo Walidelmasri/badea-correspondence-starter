@@ -70,7 +70,7 @@ class OfficeDistributionServiceTest {
             assertTrue(plan.recipients().copy().isEmpty());
             return "done";
         });
-        assertEquals("done",service.distribute(done,CorrespondenceActorRole.PRESIDENT_OFFICE));
+        assertEquals(new OfficeDistributionService.DispatchResult("done", CorrespondenceState.ARCHIVED), service.distribute(done,CorrespondenceActorRole.PRESIDENT_OFFICE));
         verify(storage).distribute(eq(done),any(),any(),eq(List.of()));
     }
 
@@ -78,6 +78,120 @@ class OfficeDistributionServiceTest {
         officeOnlyCommand();
         assertThrows(IllegalArgumentException.class, () -> service.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
         verifyNoInteractions(pdf);
+    }
+
+    private void savedSelections(String presidentTo, String presidentCopy, String officeTo, String officeCopy,
+            boolean officeOnly, String other) {
+        var review = new org.json.JSONObject()
+                .put("schemaVersion", 1).put("officeOnly", officeOnly)
+                .put("selectedRecipientIds", new org.json.JSONArray(presidentTo))
+                .put("selectedCopyRecipientIds", new org.json.JSONArray(presidentCopy))
+                .put("selectedActionCodes", new org.json.JSONArray()).put("otherRecipient", other);
+        var additions = new org.json.JSONObject()
+                .put("schemaVersion", 1).put("selectedRecipientIds", new org.json.JSONArray(officeTo))
+                .put("selectedCopyRecipientIds", new org.json.JSONArray(officeCopy))
+                .put("selectedActionCodes", new org.json.JSONArray()).put("otherRecipient", "")
+                .put("otherAction", "").put("typedExplanation", "").put("officeNotes", "");
+        when(president.find(command.technicalId())).thenReturn(Optional.of(new PresidentReviewState(5, review.toString())));
+        when(office.find(command.technicalId())).thenReturn(Optional.of(new OfficeCompletionState(
+                2, 5, additions.toString(), "99", "Office Clerk", null, clock.instant())));
+        var code = DistributionRecipients.PRESIDENT_OFFICE;
+        when(departments.requireDepartment(code)).thenReturn(new DepartmentDirectoryEntry(code, "President's Office", "مكتب الرئيس"));
+    }
+
+    @Test void savedOtherResolvedByOfficeWithCopiesCompletesWithoutEditingPresidentReview() {
+        savedSelections("[\"other\"]", "[\"118\"]", "[\"101\"]", "[]", false, "President's original text");
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command), any(), any(), anyList())).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            List<DepartmentAssignment> assignments = invocation.getArgument(3);
+            assertTrue(plan.recipients().completesInOffice());
+            assertEquals(List.of(DistributionRecipients.PRESIDENT_OFFICE), plan.recipients().to());
+            assertEquals(List.of(new DepartmentCode("118")), plan.recipients().copy());
+            assertEquals("President's original text", plan.otherRecipient());
+            assertEquals(1, assignments.size());
+            assertEquals(DepartmentRecipientType.COPY, assignments.getFirst().recipientType());
+            assertEquals(new DepartmentCode("118"), assignments.getFirst().departmentCode());
+            assertFalse(assignments.getFirst().isActionableFor(new DepartmentCode("118")));
+            return "completed-with-copy";
+        });
+        assertEquals(new OfficeDistributionService.DispatchResult("completed-with-copy", CorrespondenceState.ARCHIVED),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verify(president, never()).save(any());
+    }
+
+    @Test void explicitOfficeOnlyPermitsPresidentAndOfficeCopiesButNoExternalTo() {
+        savedSelections("[]", "[\"118\"]", "[]", "[\"117\"]", true, "");
+        var done = new OfficeDispatchCommand(command.technicalId(),5,2,command.actorEmployeeId(),command.actorNameEnglish(),null,true);
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(done), any(), any(), anyList())).thenAnswer(invocation -> {
+            List<DepartmentAssignment> assignments = invocation.getArgument(3);
+            assertEquals(2, assignments.size());
+            assertTrue(assignments.stream().allMatch(a -> a.recipientType() == DepartmentRecipientType.COPY));
+            return "completed";
+        });
+        assertEquals(new OfficeDistributionService.DispatchResult("completed", CorrespondenceState.ARCHIVED),
+                service.distribute(done, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        savedSelections("[]", "[\"118\"]", "[\"117\"]", "[]", true, "");
+        assertThrows(IllegalArgumentException.class, () -> service.distribute(done, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verify(storage, times(1)).distribute(any(),any(),any(),anyList());
+    }
+
+    @Test void copyOnlyReviewWithoutExplicitOfficeFlagStillUsesMandatoryOffice() {
+        savedSelections("[]", "[\"118\"]", "[]", "[]", false, "");
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenReturn("completed");
+        assertEquals(new OfficeDistributionService.DispatchResult("completed", CorrespondenceState.ARCHIVED),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+    }
+
+    @Test void otherWithoutResolvedPrimaryRecipientNeverGeneratesPdfOrWrites() {
+        savedSelections("[\"other\"]", "[\"118\"]", "[]", "[]", false, "");
+        assertThrows(IllegalArgumentException.class, () -> service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verifyNoInteractions(pdf);
+        verify(storage, never()).distribute(any(),any(),any(),anyList());
+    }
+
+    @Test void officePlusRealPrimaryDepartmentContinuesExistingWorkflowWithoutOfficeDirectorAssignment() {
+        savedSelections("[\"other\"]", "[\"118\"]", "[\"101\",\"117\"]", "[]", false, "");
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
+            List<DepartmentAssignment> assignments = invocation.getArgument(3);
+            assertEquals(2, assignments.size());
+            assertEquals(List.of(new DepartmentCode("117"), new DepartmentCode("118")),
+                    assignments.stream().map(DepartmentAssignment::departmentCode).toList());
+            assertEquals(DepartmentRecipientType.TO, assignments.getFirst().recipientType());
+            assertEquals(DepartmentRecipientType.COPY, assignments.getLast().recipientType());
+            return "distributed";
+        });
+        assertEquals(new OfficeDistributionService.DispatchResult("distributed", CorrespondenceState.WITH_DIRECTOR),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+    }
+
+    @Test void completedCopyDeliveryRetryReturnsArchivedWithoutMakingAnotherPacketOrAssignment() {
+        savedSelections("[\"other\"]", "[\"118\"]", "[\"101\"]", "[]", false, "");
+        when(storage.officeOnlyCompletionId(command.technicalId(),5,2)).thenReturn(Optional.of("completed"));
+        assertEquals(new OfficeDistributionService.DispatchResult("completed", CorrespondenceState.ARCHIVED),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verifyNoInteractions(pdf);
+        verify(storage, never()).distribute(any(),any(),any(),anyList());
+    }
+
+    @Test void otherCopyNeedsAnExplicitOfficeCopySelection() {
+        savedSelections("[]", "[\"other\"]", "[\"101\"]", "[]", false, "");
+        assertThrows(IllegalArgumentException.class, () -> service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        verifyNoInteractions(pdf);
+        savedSelections("[]", "[\"other\"]", "[\"101\"]", "[\"118\"]", false, "");
+        when(pdf.render(any(),any(),anyList(),anyList(),any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenReturn("completed");
+        assertEquals(new OfficeDistributionService.DispatchResult("completed", CorrespondenceState.ARCHIVED),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+    }
+
+    @Test void storageValidationAfterStartingDispatchEscapesForTransactionRollback() {
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenThrow(new IllegalArgumentException("Storage failure"));
+        assertThrows(IllegalStateException.class, () -> service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
     }
 
     @Test void dispatchMergesToCopyAndWritesOneImmutableHandoff() {
@@ -91,7 +205,7 @@ class OfficeDistributionServiceTest {
             assertTrue(actions.stream().allMatch(a->a.recipientType()==DepartmentRecipientType.TO));
             return "dispatch-1";
         });
-        assertEquals("dispatch-1",service.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
+        assertEquals(new OfficeDistributionService.DispatchResult("dispatch-1", CorrespondenceState.WITH_DIRECTOR), service.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
         verify(storage).distribute(eq(command),any(),any(),anyList());
         var captor = org.mockito.ArgumentCaptor.forClass(OfficeActionSheetPrintContext.class);
         verify(pdf).render(any(),any(),anyList(),anyList(),captor.capture());
@@ -102,7 +216,7 @@ class OfficeDistributionServiceTest {
         when(pdf.render(any(), any(), anyList(), anyList(), any()))
                 .thenReturn("%PDF-example".getBytes());
         when(storage.distribute(eq(command), any(), any(), anyList())).thenReturn("dispatch-1");
-        assertEquals("dispatch-1", service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+        assertEquals(new OfficeDistributionService.DispatchResult("dispatch-1", CorrespondenceState.WITH_DIRECTOR), service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
         var captor = org.mockito.ArgumentCaptor.forClass(OfficeActionSheetPrintContext.class);
         verify(pdf).render(any(), any(), anyList(), anyList(), captor.capture());
         assertTrue(captor.getValue().directorNames().isEmpty());
@@ -123,7 +237,7 @@ class OfficeDistributionServiceTest {
                 clock,signatureStore);
         when(pdf.render(any(),any(),anyList(),anyList(),any())).thenReturn("%PDF-example".getBytes());
         when(storage.distribute(eq(command),any(),any(),anyList())).thenReturn("dispatch-2");
-        assertEquals("dispatch-2",signatureAware.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
+        assertEquals(new OfficeDistributionService.DispatchResult("dispatch-2", CorrespondenceState.WITH_DIRECTOR), signatureAware.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
         var context=org.mockito.ArgumentCaptor.forClass(OfficeActionSheetPrintContext.class);
         verify(pdf).render(any(),any(),anyList(),anyList(),context.capture());
         assertEquals(signature,context.getValue().presidentSignature());
@@ -159,7 +273,7 @@ class OfficeDistributionServiceTest {
 
     @Test void repeatRequestUsesPersistedDispatchIdentityWithoutWriting() {
         when(storage.dispatchId(command.technicalId(),5,2)).thenReturn(Optional.of("existing-dispatch"));
-        assertEquals("existing-dispatch",service.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
+        assertEquals(new OfficeDistributionService.DispatchResult("existing-dispatch", CorrespondenceState.WITH_DIRECTOR), service.distribute(command,CorrespondenceActorRole.PRESIDENT_OFFICE));
         verifyNoInteractions(pdf);
     }
 }

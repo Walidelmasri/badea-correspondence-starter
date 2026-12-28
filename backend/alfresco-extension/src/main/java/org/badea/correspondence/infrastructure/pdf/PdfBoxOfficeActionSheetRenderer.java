@@ -549,8 +549,22 @@ public final class PdfBoxOfficeActionSheetRenderer implements OfficeActionSheetR
         canvas.stroke();
         canvas.setStrokingColor(0f,0f,0f);
         String heading = "مكتب الرئيس";
-        outline(canvas,heading,(DEPARTMENT_TABLE_LEFT+DEPARTMENT_TABLE_RIGHT
-                + textWidth(heading,10))/2f,DEPARTMENT_TABLE_TOP+13,10,pageHeight,true);
+        float headingRight = (DEPARTMENT_TABLE_LEFT + DEPARTMENT_TABLE_RIGHT
+                + textWidth(heading,10))/2f;
+        outline(canvas,heading,headingRight,DEPARTMENT_TABLE_TOP+13,10,pageHeight,true);
+        // The President's Office is the mandatory workflow recipient; show its
+        // permanent tick in the existing heading row, outside the label.
+        float officeBoxX = headingRight + 8f;
+        float officeBoxTop = DEPARTMENT_TABLE_TOP + 4f;
+        canvas.setStrokingColor(0.19f,0.31f,0.44f);
+        canvas.setLineWidth(0.8f);
+        canvas.addRect(officeBoxX,pageHeight-officeBoxTop-11f,11f,11f);
+        canvas.stroke();
+        canvas.setLineWidth(1.4f);
+        canvas.moveTo(officeBoxX+2,pageHeight-(officeBoxTop+6));
+        canvas.lineTo(officeBoxX+5,pageHeight-(officeBoxTop+9));
+        canvas.lineTo(officeBoxX+10,pageHeight-(officeBoxTop+2));
+        canvas.stroke();
         for (int col = 0; col < DEPARTMENT_COLUMNS.size(); col++) {
             List<DepartmentCell> cells = DEPARTMENT_COLUMNS.get(col);
             float left = DEPARTMENT_TABLE_LEFT + col*columnWidth;

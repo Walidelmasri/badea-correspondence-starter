@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.alfresco.model.ContentModel;
@@ -38,8 +39,10 @@ public final class AlfrescoCorrespondenceReadReceipts {
 
     public long latestIncoming(NodeRef correspondence, CorrespondenceActorRole role,
             DepartmentCode department, String employeeId, boolean directorReceived) {
-        long latest = 0;
-        for (ChildAssociationRef association : nodes.getChildAssocs(correspondence)) {
+        var children = nodes.getChildAssocs(correspondence);
+        long latest = role == CorrespondenceActorRole.DIRECTOR && directorReceived && department != null
+                ? officeCompletionIncoming(correspondence, children, department, employeeId) : 0L;
+        for (ChildAssociationRef association : children) {
             if (!ContentModel.ASSOC_CONTAINS.equals(association.getTypeQName())) continue;
             NodeRef child = association.getChildRef();
             if (!TYPE_ACTION.equals(nodes.getType(child))) continue;
@@ -58,6 +61,34 @@ public final class AlfrescoCorrespondenceReadReceipts {
             latest = Math.max(latest, value.longValue());
         }
         return latest;
+    }
+
+    // Office copy-only completion has no Director-targeted transition. Its
+    // final action sequence is an incoming receipt only for the exact copies
+    // attached to this completed dispatch; historic copies are not re-notified.
+    private long officeCompletionIncoming(NodeRef parent, List<ChildAssociationRef> children,
+            DepartmentCode department, String employeeId) {
+        if (!"ARCHIVED".equals(nodes.getProperty(parent, q("state")))) return 0L;
+        if (!(nodes.getProperty(parent, q("officeOnlyCompletedDispatchId")) instanceof String dispatch)
+                || dispatch.isBlank()) return 0L;
+        boolean received = children.stream().filter(a -> ContentModel.ASSOC_CONTAINS.equals(a.getTypeQName()))
+                .map(ChildAssociationRef::getChildRef)
+                .anyMatch(node -> AlfrescoDepartmentAssignmentReader.TYPE.equals(nodes.getType(node))
+                        && dispatch.equals(nodes.getProperty(node, q("assignmentDispatchId")))
+                        && "COPY".equals(nodes.getProperty(node, q("assignmentRecipientType")))
+                        && department.value().equals(nodes.getProperty(node, q("assignmentDepartmentCode")))
+                        && !employeeId.equals(nodes.getProperty(node, q("assignmentByEmployeeId"))));
+        if (!received || !(nodes.getProperty(parent, q("lastActionSequence")) instanceof Number sequence)
+                || sequence.longValue() < 1) return 0L;
+        return children.stream().filter(a -> ContentModel.ASSOC_CONTAINS.equals(a.getTypeQName()))
+                .map(ChildAssociationRef::getChildRef)
+                .anyMatch(node -> TYPE_ACTION.equals(nodes.getType(node))
+                        && "MARK_DONE".equals(nodes.getProperty(node, q("actionType")))
+                        && "PRESIDENT_OFFICE".equals(nodes.getProperty(node, q("actorRole")))
+                        && "WITH_PRESIDENT_OFFICE".equals(nodes.getProperty(node, q("fromState")))
+                        && "ARCHIVED".equals(nodes.getProperty(node, q("toState")))
+                        && nodes.getProperty(node, PROP_ACTION_SEQUENCE) instanceof Number actionSequence
+                        && actionSequence.longValue() == sequence.longValue()) ? sequence.longValue() : 0L;
     }
 
     public boolean isUnread(NodeRef correspondence, String employeeId, long incomingSequence) {

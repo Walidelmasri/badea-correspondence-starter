@@ -11,8 +11,15 @@
       <section class="office-completion__original">
         <h4>{{ labels().presidentOriginal }}</h4>
         <div><strong>{{ labels().to }}</strong>
-          @if (officeOnly()) { <span class="office-tag">{{ translation.language() === 'ar' ? 'مكتب الرئيس فقط' : "President’s Office only" }}</span> }
-          @for (id of original.selectedRecipientIds; track id) { <span class="office-tag">{{ name(id) }}</span> }
+          <span class="office-tag">{{ officeOnly() ? (translation.language() === 'ar' ? 'مكتب الرئيس فقط' : "President’s Office only") : name('101') }}</span>
+          @for (id of original.selectedRecipientIds; track id) {
+            @if (id !== '101') {
+              <span class="office-tag">
+                {{ name(id) }}
+                @if (id === 'other' && original.otherRecipient) { — {{ original.otherRecipient }} }
+              </span>
+            }
+          }
         </div>
         <div><strong>{{ labels().copy }}</strong>
           @for (id of original.selectedCopyRecipientIds; track id) { <span class="office-tag">{{ name(id) }}</span> }
@@ -40,18 +47,20 @@
           </label>
         }
       </div>
+      }
       <h5>{{ labels().copy }}</h5>
       <div class="office-completion__choices">
         @for (department of departments(); track department.code) {
-          <label>
-            <input type="checkbox" [checked]="officeHas('selectedCopyRecipientIds',department.code) || presidentHas('selectedCopyRecipientIds',department.code)"
-              [disabled]="saving() || locked() || presidentHas('selectedCopyRecipientIds',department.code)"
-              (change)="toggle('selectedCopyRecipientIds',department.code)" />
-            {{ name(department.code) }}
-          </label>
+          @if (department.code !== '101') {
+            <label>
+              <input type="checkbox" [checked]="officeHas('selectedCopyRecipientIds',department.code) || presidentHas('selectedCopyRecipientIds',department.code)"
+                [disabled]="saving() || locked() || presidentHas('selectedCopyRecipientIds',department.code)"
+                (change)="toggle('selectedCopyRecipientIds',department.code)" />
+              {{ name(department.code) }}
+            </label>
+          }
         }
       </div>
-      }
       <h5>{{ labels().actionsTitle }}</h5>
       <div class="office-completion__choices">
         @for (action of actions; track action) {
@@ -82,18 +91,21 @@
           [disabled]="saving() || locked()" (input)="change('officeNotes',$event)"></textarea>
       </label>
       @if (notice(); as status) {
-        <p role="status">{{ officeOnly() && status === 'sent' ? (translation.language() === 'ar' ? 'تم الإنجاز' : 'Completed') : labels().status[status] }}</p>
+        <p role="status">{{ completed() && status === 'sent' ? (translation.language() === 'ar' ? 'تم الإنجاز' : 'Completed') : labels().status[status] }}</p>
+      }
+      @if (unresolvedOther()) {
+        <p role="status">{{ translation.language() === 'ar' ? 'حدد الجهة الأخرى في إضافات المكتب.' : 'Specify the Other recipient in Office additions.' }}</p>
       }
       <div class="office-completion__footer">
         <button type="button" class="office-completion__save" [disabled]="saving() || locked()" (click)="save()">
           {{ saving() ? labels().saving : labels().save }}
         </button>
         <button type="button" class="office-completion__save"
-          [disabled]="saving() || dispatching() || locked() || (!officeOnly() && (dirty() || !hasSavedRevision()))"
+          [disabled]="saving() || dispatching() || locked() || unresolvedOther() || (!completesInOffice() && (dirty() || !hasSavedRevision()))"
           (click)="dispatch()">
-          {{ officeOnly() ? (translation.language() === 'ar' ? 'تم الإنجاز' : 'Mark as Done') : (dispatching() ? labels().dispatching : labels().dispatch) }}
+          {{ completesInOffice() ? (translation.language() === 'ar' ? 'تم الإنجاز' : 'Mark as Done') : (dispatching() ? labels().dispatching : labels().dispatch) }}
         </button>
-        @if (dirty() && !officeOnly()) { <span role="status">{{ labels().saveBeforeDispatch }}</span> }
+        @if (dirty() && !completesInOffice()) { <span role="status">{{ labels().saveBeforeDispatch }}</span> }
         @if (locked()) { <button type="button" (click)="load(technicalId())">{{ labels().reload }}</button> }
       </div>
     </section>

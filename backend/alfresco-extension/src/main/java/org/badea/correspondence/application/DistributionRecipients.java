@@ -28,6 +28,13 @@ public record DistributionRecipients(
         copy = List.copyOf(copy);
     }
 
+    public static final DepartmentCode PRESIDENT_OFFICE = new DepartmentCode("101");
+
+    /** The Office is a printed addressee, never a Director assignment. */
+    public boolean completesInOffice() {
+        return to.stream().allMatch(PRESIDENT_OFFICE::equals);
+    }
+
     public static DistributionRecipients merge(
             List<DepartmentCode> presidentTo, List<DepartmentCode> presidentCopy,
             List<DepartmentCode> officeTo, List<DepartmentCode> officeCopy) {

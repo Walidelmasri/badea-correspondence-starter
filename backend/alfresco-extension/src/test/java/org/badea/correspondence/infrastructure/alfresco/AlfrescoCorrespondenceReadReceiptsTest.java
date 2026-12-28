@@ -58,6 +58,45 @@ class AlfrescoCorrespondenceReadReceiptsTest {
                 new DepartmentCode("117"), "B", false));
     }
 
+    @Test void archivedOfficeCopiesHaveAnIncomingSequenceWithoutAFalseDirectorTransition() {
+        NodeService nodes = mock(NodeService.class);
+        NodeRef parent = new NodeRef("workspace://SpacesStore/11111111-1111-1111-1111-111111111111");
+        NodeRef action = new NodeRef("workspace://SpacesStore/22222222-2222-2222-2222-222222222222");
+        NodeRef copy = new NodeRef("workspace://SpacesStore/33333333-3333-3333-3333-333333333333");
+        NodeRef old = new NodeRef("workspace://SpacesStore/44444444-4444-4444-4444-444444444444");
+        ChildAssociationRef actionAssoc = assoc(action);
+        ChildAssociationRef copyAssoc = assoc(copy);
+        ChildAssociationRef oldAssoc = assoc(old);
+        when(nodes.getChildAssocs(parent)).thenReturn(List.of(actionAssoc, copyAssoc, oldAssoc));
+        when(nodes.getProperty(parent, q("state"))).thenReturn("ARCHIVED");
+        when(nodes.getProperty(parent, q("officeOnlyCompletedDispatchId"))).thenReturn("done");
+        when(nodes.getProperty(parent, q("lastActionSequence"))).thenReturn(8L);
+        when(nodes.getType(action)).thenReturn(q("workflowAction"));
+        when(nodes.getProperty(action, q("actionType"))).thenReturn("MARK_DONE");
+        when(nodes.getProperty(action, q("actorRole"))).thenReturn("PRESIDENT_OFFICE");
+        when(nodes.getProperty(action, q("fromState"))).thenReturn("WITH_PRESIDENT_OFFICE");
+        when(nodes.getProperty(action, q("toState"))).thenReturn("ARCHIVED");
+        when(nodes.getProperty(action, q("actionSequence"))).thenReturn(8L);
+        for (NodeRef assignment : List.of(copy, old)) {
+            when(nodes.getType(assignment)).thenReturn(q("departmentAssignment"));
+            when(nodes.getProperty(assignment, q("assignmentRecipientType"))).thenReturn("COPY");
+            when(nodes.getProperty(assignment, q("assignmentByEmployeeId"))).thenReturn("X");
+        }
+        when(nodes.getProperty(copy, q("assignmentDispatchId"))).thenReturn("done");
+        when(nodes.getProperty(copy, q("assignmentDepartmentCode"))).thenReturn("117");
+        when(nodes.getProperty(old, q("assignmentDispatchId"))).thenReturn("earlier");
+        when(nodes.getProperty(old, q("assignmentDepartmentCode"))).thenReturn("118");
+        var repo = new AlfrescoCorrespondenceReadReceipts(nodes, mock(CorrespondenceNodeLocator.class));
+        assertEquals(8L, repo.latestIncoming(parent, CorrespondenceActorRole.DIRECTOR,
+                new DepartmentCode("117"), "B", true));
+        assertEquals(0L, repo.latestIncoming(parent, CorrespondenceActorRole.DIRECTOR,
+                new DepartmentCode("118"), "B", true));
+        assertEquals(0L, repo.latestIncoming(parent, CorrespondenceActorRole.DIRECTOR,
+                new DepartmentCode("117"), "X", true));
+        assertEquals(0L, repo.latestIncoming(parent, CorrespondenceActorRole.DIRECTOR,
+                new DepartmentCode("117"), "B", false));
+    }
+
     private static ChildAssociationRef assoc(NodeRef node) {
         ChildAssociationRef assoc = mock(ChildAssociationRef.class);
         when(assoc.getTypeQName()).thenReturn(ContentModel.ASSOC_CONTAINS);

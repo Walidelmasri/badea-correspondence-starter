@@ -57,6 +57,32 @@ class PdfBoxOfficeActionSheetRendererTest {
         }
     }
 
+    @Test void mandatoryOfficeTickIsPrintedWithAndWithoutInfoCopies() throws Exception {
+        var source = new CorrespondenceDetails("id", CorrespondenceState.WITH_PRESIDENT_OFFICE,
+            "Subject", null, "117/20261228/1", LocalDate.of(2026,12,28), "IT", "117", "Author", null, List.of());
+        var office = new DepartmentDirectoryEntry(new DepartmentCode("101"), "President's Office", "مكتب الرئيس");
+        var dept = new DepartmentDirectoryEntry(new DepartmentCode("118"), "HR", "إدارة الموارد البشرية");
+        var renderer = new PdfBoxOfficeActionSheetRenderer();
+        float width = new java.awt.font.TextLayout("مكتب الرئيس",
+                new java.awt.Font("Dialog", java.awt.Font.PLAIN, 10),
+                new java.awt.font.FontRenderContext(null, true, true)).getAdvance();
+        int boxX = (int)Math.ceil((22f + 573f + width)/2f + 8f);
+        var withCopy = new OfficeDistributionPlan(1,1,
+                new DistributionRecipients(List.of(office.code()), List.of(dept.code())), List.of(),"","","","","");
+        var withoutCopy = new OfficeDistributionPlan(1,1,
+                new DistributionRecipients(List.of(dept.code()), List.of()), List.of(),"","","","","");
+        try (var completed = Loader.loadPDF(renderer.render(source, withCopy, List.of(office),
+                    List.of(dept), printContext()));
+             var standard = Loader.loadPDF(renderer.render(source, withoutCopy, List.of(dept),
+                    List.of(), printContext()))) {
+            var a = new org.apache.pdfbox.rendering.PDFRenderer(completed).renderImage(0);
+            var b = new org.apache.pdfbox.rendering.PDFRenderer(standard).renderImage(0);
+            assertTrue(darkPixels(a, boxX+2, 203, boxX+9, 210) > 5, "Office checkbox contains its tick");
+            assertEquals(0, differentPixels(a,b,boxX,201,boxX+11,212), "Office tick is mandatory on either route");
+            assertTrue(differentPixels(a,b,350,675,525,692) > 8, "Copy name printed on original form");
+        }
+    }
+
     @Test void fallsBackToRecipientRoleNotUnverifiedPersonalName() {
         var dept = new DepartmentDirectoryEntry(new DepartmentCode("117"),
                 "Digital Transformation", "إدارة التحول الرقمي");

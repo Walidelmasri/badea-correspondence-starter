@@ -23,6 +23,8 @@ import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.NodeService;
 import org.alfresco.service.namespace.QName;
 import org.badea.correspondence.application.DepartmentAssignment;
+import org.badea.correspondence.application.DepartmentRecipientType;
+import org.badea.correspondence.application.DistributionRecipients;
 import org.badea.correspondence.application.OfficeDispatchCommand;
 import org.badea.correspondence.application.OfficeDistributionPlan;
 import org.badea.correspondence.application.OfficeDistributionRepository;
@@ -77,15 +79,23 @@ public final class AlfrescoOfficeDistributionRepository implements OfficeDistrib
             byte[] sheet, List<DepartmentAssignment> recipients) {
         NodeRef parent = locator.locate(command.technicalId());
         String id = dispatchKey(command.technicalId(), plan.presidentRevision(), plan.officeRevision());
-        if (command.officeOnly()) {
+        boolean completesInOffice = plan.recipients().completesInOffice();
+        boolean savedOfficeOnly = Boolean.TRUE.equals(nodes.getProperty(parent,
+                AlfrescoDepartmentAssignmentReader.q("presidentOfficeOnly")));
+        if (savedOfficeOnly != command.officeOnly() || (savedOfficeOnly && !completesInOffice))
+            throw new IllegalStateException("Dispatch mode does not match presidential instruction");
+        var expectedTo = plan.recipients().to().stream()
+                .filter(code -> !DistributionRecipients.PRESIDENT_OFFICE.equals(code)).toList();
+        var actualTo = recipients.stream().filter(a -> a.recipientType() == DepartmentRecipientType.TO)
+                .map(DepartmentAssignment::departmentCode).toList();
+        var actualCopy = recipients.stream().filter(a -> a.recipientType() == DepartmentRecipientType.COPY)
+                .map(DepartmentAssignment::departmentCode).toList();
+        if (!expectedTo.equals(actualTo) || !plan.recipients().copy().equals(actualCopy)
+                || actualCopy.contains(DistributionRecipients.PRESIDENT_OFFICE))
+            throw new IllegalStateException("Invalid Office/department assignments");
+        if (completesInOffice) {
             if (officeOnlyCompletionId(command.technicalId(), plan.presidentRevision(), plan.officeRevision()).isPresent()) return id;
-            if (!recipients.isEmpty() || !Boolean.TRUE.equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("presidentOfficeOnly"))))
-                throw new IllegalStateException("Invalid Office-only completion");
-        } else {
-            if (dispatchId(command.technicalId(), plan.presidentRevision(), plan.officeRevision()).isPresent()) return id;
-            if (Boolean.TRUE.equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("presidentOfficeOnly"))))
-                throw new IllegalStateException("Office-only review cannot be distributed");
-        }
+        } else if (dispatchId(command.technicalId(), plan.presidentRevision(), plan.officeRevision()).isPresent()) return id;
         if (nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("state")) == null
                 || !"WITH_PRESIDENT_OFFICE".equals(nodes.getProperty(parent, AlfrescoDepartmentAssignmentReader.q("state")))) {
             throw new IllegalStateException("Correspondence state changed during Office dispatch");
@@ -102,7 +112,7 @@ public final class AlfrescoOfficeDistributionRepository implements OfficeDistrib
             // action sheet without creating a misleading newly stamped packet.
             reference = null;
         }
-        if (command.officeOnly() && reference == null)
+        if (completesInOffice && reference == null)
             throw new IllegalStateException("Office-only completion requires an official correspondence reference for packet generation");
         byte[] packet = reference == null ? null : new PdfBoxCorrespondencePacketBuilder()
                 .build(reference, sheet, distributionDocuments(parent, plan.presidentRevision()));
@@ -112,16 +122,17 @@ public final class AlfrescoOfficeDistributionRepository implements OfficeDistrib
             documents.saveOffice(command.technicalId(), plan.presidentRevision(), plan.officeRevision(),
                     "CORRESPONDENCE_PACKET", "correspondence-packet.pdf", packet, command.actorEmployeeId());
         }
-        if (command.officeOnly()) {
+        for (DepartmentAssignment assignment : recipients) createAssignment(parent, id, plan, assignment);
+        if (completesInOffice) {
             TransitionCorrespondenceCommand done = new TransitionCorrespondenceCommand(
                     command.technicalId(), CorrespondenceActorRole.PRESIDENT_OFFICE,
                     CorrespondenceAction.MARK_DONE, command.actorEmployeeId(), null,
-                    command.actorNameEnglish(), command.actorNameArabic(), null, null, null);
+                    command.actorNameEnglish(), command.actorNameArabic(), null,
+                    recipients.isEmpty() ? null : "Office completion with " + recipients.size() + " informational copies", null);
             transitions.applyTransition(done, CorrespondenceState.WITH_PRESIDENT_OFFICE, CorrespondenceState.ARCHIVED, null);
             nodes.setProperty(parent, AlfrescoDepartmentAssignmentReader.q("officeOnlyCompletedDispatchId"), id);
             return id;
         }
-        for (DepartmentAssignment assignment : recipients) createAssignment(parent, id, plan, assignment);
         TransitionCorrespondenceCommand transition = new TransitionCorrespondenceCommand(
                 command.technicalId(), CorrespondenceActorRole.PRESIDENT_OFFICE,
                 CorrespondenceAction.DISTRIBUTE_TO_DEPARTMENTS, command.actorEmployeeId(), null,

@@ -604,13 +604,12 @@ export class PresidentReviewPageComponent {
 
   setOfficeOnly(event: Event): void {
     const checkbox = event.target as HTMLInputElement;
-    if (checkbox.checked && (this.selectedRecipientIds().size || this.selectedCopyRecipientIds().size || this.otherRecipient().trim())) {
-      if (!window.confirm(this.translation.language() === 'ar' ? 'إزالة المستلمين الآخرين؟' : 'Remove other recipients?')) {
+    if (checkbox.checked && (this.selectedRecipientIds().size || this.otherRecipient().trim())) {
+      if (!window.confirm(this.translation.language() === 'ar' ? 'إزالة المستلمين الرئيسيين الآخرين؟' : 'Remove other primary recipients?')) {
         checkbox.checked = false;
         return;
       }
       this.selectedRecipientIds.set(new Set());
-      this.selectedCopyRecipientIds.set(new Set());
       this.otherRecipient.set('');
     }
     this.officeOnly.set(checkbox.checked);
@@ -627,7 +626,6 @@ export class PresidentReviewPageComponent {
   }
 
   toggleCopyRecipient(id: string): void {
-    if (this.officeOnly()) return;
     this.selectedCopyRecipientIds.update((current) =>
       this.toggleSetValue(current, id),
     );

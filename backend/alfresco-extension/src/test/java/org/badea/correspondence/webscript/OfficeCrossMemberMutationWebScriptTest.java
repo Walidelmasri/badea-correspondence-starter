@@ -25,6 +25,7 @@ import org.badea.correspondence.directory.EmployeeDirectoryEntry;
 import org.badea.correspondence.directory.EmployeeId;
 import org.badea.correspondence.security.CorrespondenceActorRoleResolver;
 import org.badea.correspondence.workflow.CorrespondenceActorRole;
+import org.badea.correspondence.workflow.CorrespondenceState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -100,7 +101,7 @@ class OfficeCrossMemberMutationWebScriptTest {
                 {"expectedPresidentReviewRevision":3,"expectedOfficeRevision":1}
                 """);
         when(distribution.distribute(any(), eq(CorrespondenceActorRole.PRESIDENT_OFFICE)))
-                .thenReturn("dispatch-1");
+                .thenReturn(new OfficeDistributionService.DispatchResult("dispatch-1", CorrespondenceState.WITH_DIRECTOR));
         try (MockedStatic<AuthenticationUtil> privilege = executeWithMockSystemAccount()) {
             new OfficeDispatchWebScript(employees, roles, distribution).execute(request, response);
             privilege.verify(() -> AuthenticationUtil.runAsSystem(any()), times(1));
@@ -108,6 +109,20 @@ class OfficeCrossMemberMutationWebScriptTest {
         var captured = ArgumentCaptor.forClass(OfficeDispatchCommand.class);
         verify(distribution).distribute(captured.capture(), eq(CorrespondenceActorRole.PRESIDENT_OFFICE));
         assertEquals("20002", captured.getValue().actorEmployeeId().value());
+        verify(response).setStatus(Status.STATUS_OK);
+    }
+
+    @Test
+    void dispatchResponseReportsArchivedForOfficeResolvedCopyDelivery() throws Exception {
+        when(request.getContent().getContent()).thenReturn("""
+                {"expectedPresidentReviewRevision":3,"expectedOfficeRevision":1}
+                """);
+        when(distribution.distribute(any(), eq(CorrespondenceActorRole.PRESIDENT_OFFICE)))
+                .thenReturn(new OfficeDistributionService.DispatchResult("done", CorrespondenceState.ARCHIVED));
+        try (MockedStatic<AuthenticationUtil> privilege = executeWithMockSystemAccount()) {
+            new OfficeDispatchWebScript(employees, roles, distribution).execute(request, response);
+        }
+        assertEquals("ARCHIVED", new org.json.JSONObject(output.toString()).getString("state"));
         verify(response).setStatus(Status.STATUS_OK);
     }
 

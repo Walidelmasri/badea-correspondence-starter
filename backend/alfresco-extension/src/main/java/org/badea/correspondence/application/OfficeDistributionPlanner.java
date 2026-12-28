@@ -30,20 +30,37 @@ public final class OfficeDistributionPlanner {
                 throw new IllegalArgumentException("Unsupported President review schema");
             }
             boolean officeOnly = OfficeOnlyReview.selected(president.json());
-            DistributionRecipients recipients;
+            JSONArray presidentSelected = p.getJSONArray("selectedRecipientIds");
+            boolean otherSelected = strings(presidentSelected).contains("other");
+            var presidentTo = new ArrayList<>(codes(presidentSelected, true));
+            var officeTo = codes(o.getJSONArray("selectedRecipientIds"), false);
+            JSONArray presidentCopySelected = p.getJSONArray("selectedCopyRecipientIds");
+            boolean otherCopySelected = strings(presidentCopySelected).contains("other");
+            var presidentCopy = codes(presidentCopySelected, true)
+                    .stream().filter(code -> !DistributionRecipients.PRESIDENT_OFFICE.equals(code)).toList();
+            var officeCopy = codes(o.getJSONArray("selectedCopyRecipientIds"), false)
+                    .stream().filter(code -> !DistributionRecipients.PRESIDENT_OFFICE.equals(code)).toList();
+            if (otherCopySelected && officeCopy.isEmpty()) {
+                throw new IllegalArgumentException("Office must specify the Other copy recipient");
+            }
             if (officeOnly) {
-                if (o.getJSONArray("selectedRecipientIds").length() != 0
-                        || o.getJSONArray("selectedCopyRecipientIds").length() != 0
+                if (officeTo.stream().anyMatch(code -> !DistributionRecipients.PRESIDENT_OFFICE.equals(code))
                         || !o.getString("otherRecipient").isBlank()) {
-                    throw new IllegalArgumentException("Office-only review cannot be distributed");
+                    throw new IllegalArgumentException("Office-only review cannot add other primary recipients");
                 }
-                // The Office is the actual printed recipient, not a departmental assignment.
-                recipients = new DistributionRecipients(List.of(new DepartmentCode("101")), List.of());
-            } else recipients = DistributionRecipients.merge(
-                    codes(p.getJSONArray("selectedRecipientIds")),
-                    codes(p.getJSONArray("selectedCopyRecipientIds")),
-                    codes(o.getJSONArray("selectedRecipientIds")),
-                    codes(o.getJSONArray("selectedCopyRecipientIds")));
+                presidentTo.add(DistributionRecipients.PRESIDENT_OFFICE);
+            } else if (presidentTo.isEmpty() && officeTo.isEmpty()
+                    && !otherSelected && (!presidentCopy.isEmpty() || !officeCopy.isEmpty())) {
+                // With informational copies only, the mandatory Office is the primary addressee.
+                presidentTo.add(DistributionRecipients.PRESIDENT_OFFICE);
+            }
+            // "Other" is a printable instruction, not a numeric routing identifier.
+            // When it was the only presidential selection, Office must specify a real
+            // To (including 101 to complete locally). Do not infer an external recipient.
+            DistributionRecipients recipients = DistributionRecipients.merge(
+                    presidentTo, presidentCopy, officeTo, officeCopy);
+            if (otherCopySelected && officeCopy.stream().noneMatch(recipients.copy()::contains))
+                throw new IllegalArgumentException("Office must specify an informational Other copy recipient");
             for (DepartmentCode department : recipients.to()) departments.requireDepartment(department);
             for (DepartmentCode department : recipients.copy()) departments.requireDepartment(department);
             LinkedHashSet<String> actions = new LinkedHashSet<>();
@@ -52,19 +69,28 @@ public final class OfficeDistributionPlanner {
             return new OfficeDistributionPlan(
                     president.revision(), office.revision(), recipients, new ArrayList<>(actions),
                     p.optString("typedExplanation", ""), o.getString("typedExplanation"),
-                    o.getString("officeNotes"),o.getString("otherRecipient"),o.getString("otherAction"),
+                    o.getString("officeNotes"), otherRecipient(p, o, otherSelected), o.getString("otherAction"),
                     new PresidentInkReviewParser().parse(president.json()).explanationPages());
         } catch (JSONException invalid) {
             throw new IllegalArgumentException("Invalid Office/President distribution snapshots", invalid);
         }
     }
 
-    private static List<DepartmentCode> codes(JSONArray array) {
+    private static String otherRecipient(JSONObject president, JSONObject office, boolean selected) {
+        String original = selected ? president.optString("otherRecipient", "") : "";
+        String addition = office.getString("otherRecipient");
+        if (original.isBlank()) return addition;
+        if (addition.isBlank() || original.equals(addition)) return original;
+        return original + "\n" + addition;
+    }
+
+    private static List<DepartmentCode> codes(JSONArray array, boolean allowOther) {
         List<DepartmentCode> result = new ArrayList<>();
         if (array.length() > 100) throw new IllegalArgumentException("Too many departments");
         for (int i = 0; i < array.length(); i++) {
             Object raw = array.get(i);
             if (!(raw instanceof String text)) throw new IllegalArgumentException("Invalid department code");
+            if (allowOther && "other".equals(text)) continue;
             result.add(new DepartmentCode(text));
         }
         return List.copyOf(result);
