@@ -387,28 +387,11 @@
                     </span>
                 </div>
 
-                <div class="office-recipient">
-                    <span class="office-recipient__check">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m6 12 4 4 8-9" />
-                        </svg>
-                    </span>
-
-                    <div>
-                        <strong>
-                            {{
-                            translation.text()
-                                .presidentReview.presidentOffice
-                            }}
-                        </strong>
-
-
-                    </div>
-                    <label class="office-only-checkbox">
-                        <input type="checkbox" [checked]="officeOnly()" (change)="setOfficeOnly($event)" />
-                        {{ translation.language() === 'ar' ? 'مكتب الرئيس فقط' : "President’s Office only" }}
-                    </label>
-                </div>
+                <label class="office-recipient">
+                    <input type="checkbox" class="office-recipient__checkbox"
+                        [checked]="recipientSelected('101')" (change)="toggleRecipient('101')" />
+                    <strong>{{ translation.text().presidentReview.presidentOffice }}</strong>
+                </label>
 
                 <div class="choice-grid">
                     @for (
@@ -421,7 +404,6 @@
                             [class.choice-chip--selected]="
                                 recipientSelected(recipient.id)
                             "
-                            [disabled]="officeOnly()"
                             (click)="toggleRecipient(recipient.id)"
                         >
                             <span>

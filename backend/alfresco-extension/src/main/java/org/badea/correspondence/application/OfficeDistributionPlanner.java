@@ -34,6 +34,10 @@ public final class OfficeDistributionPlanner {
             boolean otherSelected = strings(presidentSelected).contains("other");
             var presidentTo = new ArrayList<>(codes(presidentSelected, true));
             var officeTo = codes(o.getJSONArray("selectedRecipientIds"), false);
+            // Capture the explicit instruction before the implicit copy-only fallback adds 101.
+            boolean officeExplicitlySelected = officeOnly
+                    || presidentTo.contains(DistributionRecipients.PRESIDENT_OFFICE)
+                    || officeTo.contains(DistributionRecipients.PRESIDENT_OFFICE);
             JSONArray presidentCopySelected = p.getJSONArray("selectedCopyRecipientIds");
             boolean otherCopySelected = strings(presidentCopySelected).contains("other");
             var presidentCopy = codes(presidentCopySelected, true)
@@ -70,7 +74,8 @@ public final class OfficeDistributionPlanner {
                     president.revision(), office.revision(), recipients, new ArrayList<>(actions),
                     p.optString("typedExplanation", ""), o.getString("typedExplanation"),
                     o.getString("officeNotes"), otherRecipient(p, o, otherSelected), o.getString("otherAction"),
-                    new PresidentInkReviewParser().parse(president.json()).explanationPages());
+                    new PresidentInkReviewParser().parse(president.json()).explanationPages(),
+                    officeExplicitlySelected);
         } catch (JSONException invalid) {
             throw new IllegalArgumentException("Invalid Office/President distribution snapshots", invalid);
         }

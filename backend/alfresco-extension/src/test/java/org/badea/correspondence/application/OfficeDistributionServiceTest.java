@@ -66,6 +66,7 @@ class OfficeDistributionServiceTest {
         when(pdf.render(any(),any(),anyList(),anyList(),any())).thenReturn("%PDF-example".getBytes());
         when(storage.distribute(eq(done),any(),any(),eq(List.of()))).thenAnswer(invocation -> {
             OfficeDistributionPlan plan = invocation.getArgument(1);
+            assertTrue(plan.officeExplicitlySelected());
             assertEquals(List.of(new DepartmentCode("101")),plan.recipients().to());
             assertTrue(plan.recipients().copy().isEmpty());
             return "done";
@@ -105,6 +106,7 @@ class OfficeDistributionServiceTest {
         when(storage.distribute(eq(command), any(), any(), anyList())).thenAnswer(invocation -> {
             OfficeDistributionPlan plan = invocation.getArgument(1);
             List<DepartmentAssignment> assignments = invocation.getArgument(3);
+            assertTrue(plan.officeExplicitlySelected());
             assertTrue(plan.recipients().completesInOffice());
             assertEquals(List.of(DistributionRecipients.PRESIDENT_OFFICE), plan.recipients().to());
             assertEquals(List.of(new DepartmentCode("118")), plan.recipients().copy());
@@ -140,7 +142,12 @@ class OfficeDistributionServiceTest {
     @Test void copyOnlyReviewWithoutExplicitOfficeFlagStillUsesMandatoryOffice() {
         savedSelections("[]", "[\"118\"]", "[]", "[]", false, "");
         when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
-        when(storage.distribute(eq(command),any(),any(),anyList())).thenReturn("completed");
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            assertTrue(plan.recipients().completesInOffice());
+            assertFalse(plan.officeExplicitlySelected(), "Implicit Office routing does not print a tick");
+            return "completed";
+        });
         assertEquals(new OfficeDistributionService.DispatchResult("completed", CorrespondenceState.ARCHIVED),
                 service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
     }
@@ -156,12 +163,58 @@ class OfficeDistributionServiceTest {
         savedSelections("[\"other\"]", "[\"118\"]", "[\"101\",\"117\"]", "[]", false, "");
         when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
         when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            assertTrue(plan.officeExplicitlySelected());
             List<DepartmentAssignment> assignments = invocation.getArgument(3);
             assertEquals(2, assignments.size());
             assertEquals(List.of(new DepartmentCode("117"), new DepartmentCode("118")),
                     assignments.stream().map(DepartmentAssignment::departmentCode).toList());
             assertEquals(DepartmentRecipientType.TO, assignments.getFirst().recipientType());
             assertEquals(DepartmentRecipientType.COPY, assignments.getLast().recipientType());
+            return "distributed";
+        });
+        assertEquals(new OfficeDistributionService.DispatchResult("distributed", CorrespondenceState.WITH_DIRECTOR),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+    }
+
+    @Test void presidentMaySelectOfficeWithDepartmentAndOfficeMayAddMoreRecipients() {
+        savedSelections("[\"101\",\"117\"]", "[]", "[\"118\"]", "[]", false, "");
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            List<DepartmentAssignment> assignments = invocation.getArgument(3);
+            assertTrue(plan.officeExplicitlySelected());
+            assertFalse(plan.recipients().completesInOffice());
+            assertEquals(List.of(new DepartmentCode("101"), new DepartmentCode("117"), new DepartmentCode("118")),
+                    plan.recipients().to());
+            assertEquals(List.of(new DepartmentCode("117"), new DepartmentCode("118")),
+                    assignments.stream().map(DepartmentAssignment::departmentCode).toList());
+            return "distributed";
+        });
+        assertEquals(new OfficeDistributionService.DispatchResult("distributed", CorrespondenceState.WITH_DIRECTOR),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+    }
+
+    @Test void presidentOfficeSelectionAloneCompletesNormallyWithoutLegacyExclusiveMode() {
+        savedSelections("[\"101\"]", "[\"118\"]", "[]", "[]", false, "");
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            assertTrue(plan.officeExplicitlySelected());
+            assertTrue(plan.recipients().completesInOffice());
+            return "done";
+        });
+        assertEquals(new OfficeDistributionService.DispatchResult("done", CorrespondenceState.ARCHIVED),
+                service.distribute(command, CorrespondenceActorRole.PRESIDENT_OFFICE));
+    }
+
+    @Test void officeAsCopyDoesNotPrintOfficeTick() {
+        savedSelections("[\"117\"]", "[]", "[]", "[\"101\"]", false, "");
+        when(pdf.render(any(), any(), anyList(), anyList(), any())).thenReturn("%PDF-example".getBytes());
+        when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
+            OfficeDistributionPlan plan = invocation.getArgument(1);
+            assertFalse(plan.officeExplicitlySelected());
+            assertTrue(plan.recipients().copy().isEmpty());
             return "distributed";
         });
         assertEquals(new OfficeDistributionService.DispatchResult("distributed", CorrespondenceState.WITH_DIRECTOR),
@@ -199,6 +252,7 @@ class OfficeDistributionServiceTest {
         when(storage.distribute(eq(command),any(),any(),anyList())).thenAnswer(invocation -> {
             OfficeDistributionPlan plan=invocation.getArgument(1);
             List<DepartmentAssignment> actions=invocation.getArgument(3);
+            assertFalse(plan.officeExplicitlySelected());
             assertEquals(2,plan.recipients().to().size());
             assertTrue(plan.recipients().copy().isEmpty());
             assertEquals(2,actions.size());

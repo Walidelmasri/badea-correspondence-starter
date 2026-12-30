@@ -14,7 +14,8 @@ public record OfficeDistributionPlan(
         String administrativeNotes,
         String otherRecipient,
         String otherAction,
-        List<List<PresidentInkReview.Stroke>> explanationInkPages) {
+        List<List<PresidentInkReview.Stroke>> explanationInkPages,
+        boolean officeExplicitlySelected) {
     public OfficeDistributionPlan {
         if (presidentRevision < 1 || officeRevision < 1) {
             throw new IllegalArgumentException("Both source snapshots must be persisted");
@@ -30,6 +31,17 @@ public record OfficeDistributionPlan(
                 .stream().map(List::copyOf).toList();
     }
 
+    // Existing call sites may omit the explicit print instruction.
+    public OfficeDistributionPlan(long presidentRevision, long officeRevision,
+            DistributionRecipients recipients, List<String> actionCodes,
+            String presidentDirections, String officeDirections, String administrativeNotes,
+            String otherRecipient, String otherAction,
+            List<List<PresidentInkReview.Stroke>> explanationInkPages) {
+        this(presidentRevision, officeRevision, recipients, actionCodes,
+                presidentDirections, officeDirections, administrativeNotes,
+                otherRecipient, otherAction, explanationInkPages, false);
+    }
+
     // Existing call sites that do not supply handwriting remain supported.
     public OfficeDistributionPlan(long presidentRevision, long officeRevision,
             DistributionRecipients recipients, List<String> actionCodes,
@@ -37,6 +49,6 @@ public record OfficeDistributionPlan(
             String otherRecipient, String otherAction) {
         this(presidentRevision, officeRevision, recipients, actionCodes,
                 presidentDirections, officeDirections, administrativeNotes,
-                otherRecipient, otherAction, List.of());
+                otherRecipient, otherAction, List.of(), false);
     }
 }

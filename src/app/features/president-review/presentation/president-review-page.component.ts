@@ -364,8 +364,6 @@ export class PresidentReviewPageComponent {
       createEmptyPresidentExplanationInkDocument(),
     );
 
-  readonly officeOnly = signal(false);
-
   readonly selectedRecipientIds =
     signal<ReadonlySet<string>>(new Set());
 
@@ -602,22 +600,7 @@ export class PresidentReviewPageComponent {
     this.scheduleAutosave();
   }
 
-  setOfficeOnly(event: Event): void {
-    const checkbox = event.target as HTMLInputElement;
-    if (checkbox.checked && (this.selectedRecipientIds().size || this.otherRecipient().trim())) {
-      if (!window.confirm(this.translation.language() === 'ar' ? 'إزالة المستلمين الرئيسيين الآخرين؟' : 'Remove other primary recipients?')) {
-        checkbox.checked = false;
-        return;
-      }
-      this.selectedRecipientIds.set(new Set());
-      this.otherRecipient.set('');
-    }
-    this.officeOnly.set(checkbox.checked);
-    this.scheduleAutosave();
-  }
-
   toggleRecipient(id: string): void {
-    if (this.officeOnly()) return;
     this.selectedRecipientIds.update((current) =>
       this.toggleSetValue(current, id),
     );
@@ -1023,9 +1006,11 @@ export class PresidentReviewPageComponent {
   private applyDraftState(
     state: PresidentReviewDraftState,
   ): void {
-    this.officeOnly.set(state.officeOnly === true);
     this.selectedRecipientIds.set(
-      new Set(state.selectedRecipientIds),
+      new Set([
+        ...(state.officeOnly === true ? ['101'] : []),
+        ...state.selectedRecipientIds,
+      ]),
     );
 
     this.selectedCopyRecipientIds.set(
@@ -1121,7 +1106,6 @@ export class PresidentReviewPageComponent {
     PresidentReviewDraftState {
     return {
       schemaVersion: 1,
-      ...(this.officeOnly() ? { officeOnly: true } : {}),
       selectedRecipientIds: [
         ...this.selectedRecipientIds(),
       ],

@@ -649,27 +649,12 @@
   background: var(--color-primary-050);
 }
 
-.office-recipient__check {
-  width: 1.45rem;
-  height: 1.45rem;
-
-  flex-shrink: 0;
-
-  display: grid;
-  place-items: center;
-
-  border: 1px solid var(--color-primary-600);
-  border-radius: 999px;
-
-  background: var(--color-surface);
-  color: var(--color-primary-700);
-}
-
-.office-recipient__check svg {
-  width: 0.85rem;
-  height: 0.85rem;
-
-  stroke-width: 2.2;
+.office-recipient__checkbox {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-primary-600);
+  cursor: pointer;
 }
 
 .office-recipient strong,
@@ -1007,13 +992,4 @@
 .signature-selection-options button.selected { border-color:var(--color-primary-700); box-shadow:inset 0 0 0 1px var(--color-primary-700); }
 .signature-selection-options img { display:block; width:100%; max-height:55px; object-fit:contain; }
 
-.office-only-checkbox {
-  margin-inline-start: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
-}
-.office-only-checkbox input { accent-color: var(--color-primary-600); }
 .choice-chip:disabled { opacity: 0.5; cursor: not-allowed; }

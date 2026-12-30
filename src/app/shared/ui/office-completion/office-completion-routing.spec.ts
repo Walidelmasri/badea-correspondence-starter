@@ -30,6 +30,15 @@ describe('Office completion routing', () => {
       .toEqual({ completesInOffice: false, hasCopies: true, unresolvedOther: false });
   });
 
+  it('allows the President to select Office as well as other departments', () => {
+    expect(officeCompletionRouting(selection(['101', '117'], ['118']), selection()))
+      .toEqual({ completesInOffice: false, hasCopies: true, unresolvedOther: false });
+    expect(officeCompletionRouting(selection(['101']), selection(['117'])))
+      .toEqual({ completesInOffice: false, hasCopies: false, unresolvedOther: false });
+    expect(officeCompletionRouting(selection(['101']), selection()))
+      .toEqual({ completesInOffice: true, hasCopies: false, unresolvedOther: false });
+  });
+
   it('requires the Office to resolve a legacy Other copy without inventing a department', () => {
     expect(officeCompletionRouting(selection([], ['other']), selection(['101'])).unresolvedOther).toBe(true);
     expect(officeCompletionRouting(selection([], ['other']), selection(['101'], ['118'])).unresolvedOther).toBe(false);

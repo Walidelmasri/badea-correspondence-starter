@@ -57,7 +57,7 @@ class PdfBoxOfficeActionSheetRendererTest {
         }
     }
 
-    @Test void mandatoryOfficeTickIsPrintedWithAndWithoutInfoCopies() throws Exception {
+    @Test void officeTickPrintsOnlyForExplicitOfficeInstruction() throws Exception {
         var source = new CorrespondenceDetails("id", CorrespondenceState.WITH_PRESIDENT_OFFICE,
             "Subject", null, "117/20261228/1", LocalDate.of(2026,12,28), "IT", "117", "Author", null, List.of());
         var office = new DepartmentDirectoryEntry(new DepartmentCode("101"), "President's Office", "مكتب الرئيس");
@@ -67,19 +67,26 @@ class PdfBoxOfficeActionSheetRendererTest {
                 new java.awt.Font("Dialog", java.awt.Font.PLAIN, 10),
                 new java.awt.font.FontRenderContext(null, true, true)).getAdvance();
         int boxX = (int)Math.ceil((22f + 573f + width)/2f + 8f);
-        var withCopy = new OfficeDistributionPlan(1,1,
-                new DistributionRecipients(List.of(office.code()), List.of(dept.code())), List.of(),"","","","","");
-        var withoutCopy = new OfficeDistributionPlan(1,1,
-                new DistributionRecipients(List.of(dept.code()), List.of()), List.of(),"","","","","");
-        try (var completed = Loader.loadPDF(renderer.render(source, withCopy, List.of(office),
-                    List.of(dept), printContext()));
-             var standard = Loader.loadPDF(renderer.render(source, withoutCopy, List.of(dept),
-                    List.of(), printContext()))) {
-            var a = new org.apache.pdfbox.rendering.PDFRenderer(completed).renderImage(0);
-            var b = new org.apache.pdfbox.rendering.PDFRenderer(standard).renderImage(0);
-            assertTrue(darkPixels(a, boxX+2, 203, boxX+9, 210) > 5, "Office checkbox contains its tick");
-            assertEquals(0, differentPixels(a,b,boxX,201,boxX+11,212), "Office tick is mandatory on either route");
-            assertTrue(differentPixels(a,b,350,675,525,692) > 8, "Copy name printed on original form");
+        var explicit = actionSheetImage(renderer, source, List.of(office), List.of(dept), true);
+        var implicit = actionSheetImage(renderer, source, List.of(office), List.of(dept), false);
+        var mixed = actionSheetImage(renderer, source, List.of(office, dept), List.of(), true);
+        var normal = actionSheetImage(renderer, source, List.of(dept), List.of(), false);
+        assertTrue(darkPixels(explicit, boxX+2, 203, boxX+9, 210) > 5, "Explicit Office tick");
+        assertEquals(0, darkPixels(implicit, boxX+2, 203, boxX+9, 210), "Implicit routing must not print a tick");
+        assertEquals(0, differentPixels(explicit,mixed,boxX,201,boxX+11,212), "Office and others may both be checked");
+        assertEquals(0, differentPixels(implicit,normal,boxX,201,boxX+11,212), "Other departments do not imply Office tick");
+        assertEquals(0, differentPixels(explicit,implicit,350,675,525,692), "Copies unaffected by Office instruction");
+    }
+
+    private static java.awt.image.BufferedImage actionSheetImage(PdfBoxOfficeActionSheetRenderer renderer,
+            CorrespondenceDetails source, List<DepartmentDirectoryEntry> to,
+            List<DepartmentDirectoryEntry> copy, boolean officeExplicitlySelected) throws Exception {
+        var plan = new OfficeDistributionPlan(1,1,
+                new DistributionRecipients(to.stream().map(DepartmentDirectoryEntry::code).toList(),
+                        copy.stream().map(DepartmentDirectoryEntry::code).toList()),
+                List.of(),"","","","","",List.of(),officeExplicitlySelected);
+        try (var pdf = Loader.loadPDF(renderer.render(source, plan, to, copy, printContext()))) {
+            return new org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImage(0);
         }
     }
 

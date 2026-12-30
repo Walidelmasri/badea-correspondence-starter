@@ -135,7 +135,7 @@ public final class PdfBoxOfficeActionSheetRenderer implements OfficeActionSheetR
                     outline(canvas,header,544,139,9,h,true);
                     outline(canvas,fitHeader(source.subject(),10,420),469,158,10,h,true);
                     drawMetadataRow(canvas,h,source);
-                    drawDepartmentTable(canvas,h,to);
+                    drawDepartmentTable(canvas,h,to,plan.officeExplicitlySelected());
                     drawActions(canvas,h,plan.actionCodes());
                     // The Word form already provides three "Copy with regards"
                     // lines. Use them before producing any continuation page.
@@ -522,7 +522,7 @@ public final class PdfBoxOfficeActionSheetRenderer implements OfficeActionSheetR
         return List.copyOf(rows);
     }
     private static void drawDepartmentTable(PDPageContentStream canvas, float pageHeight,
-            List<DepartmentDirectoryEntry> selected) throws IOException {
+            List<DepartmentDirectoryEntry> selected, boolean officeExplicitlySelected) throws IOException {
         float width = DEPARTMENT_TABLE_RIGHT - DEPARTMENT_TABLE_LEFT;
         float columnWidth = width / DEPARTMENT_COLUMNS.size();
         float bottom = DEPARTMENT_TABLE_TOP + DEPARTMENT_TABLE_HEADING_HEIGHT
@@ -552,19 +552,20 @@ public final class PdfBoxOfficeActionSheetRenderer implements OfficeActionSheetR
         float headingRight = (DEPARTMENT_TABLE_LEFT + DEPARTMENT_TABLE_RIGHT
                 + textWidth(heading,10))/2f;
         outline(canvas,heading,headingRight,DEPARTMENT_TABLE_TOP+13,10,pageHeight,true);
-        // The President's Office is the mandatory workflow recipient; show its
-        // permanent tick in the existing heading row, outside the label.
+        // The Office's mandatory workflow participation is not a printed instruction.
         float officeBoxX = headingRight + 8f;
         float officeBoxTop = DEPARTMENT_TABLE_TOP + 4f;
         canvas.setStrokingColor(0.19f,0.31f,0.44f);
         canvas.setLineWidth(0.8f);
         canvas.addRect(officeBoxX,pageHeight-officeBoxTop-11f,11f,11f);
         canvas.stroke();
-        canvas.setLineWidth(1.4f);
-        canvas.moveTo(officeBoxX+2,pageHeight-(officeBoxTop+6));
-        canvas.lineTo(officeBoxX+5,pageHeight-(officeBoxTop+9));
-        canvas.lineTo(officeBoxX+10,pageHeight-(officeBoxTop+2));
-        canvas.stroke();
+        if (officeExplicitlySelected) {
+            canvas.setLineWidth(1.4f);
+            canvas.moveTo(officeBoxX+2,pageHeight-(officeBoxTop+6));
+            canvas.lineTo(officeBoxX+5,pageHeight-(officeBoxTop+9));
+            canvas.lineTo(officeBoxX+10,pageHeight-(officeBoxTop+2));
+            canvas.stroke();
+        }
         for (int col = 0; col < DEPARTMENT_COLUMNS.size(); col++) {
             List<DepartmentCell> cells = DEPARTMENT_COLUMNS.get(col);
             float left = DEPARTMENT_TABLE_LEFT + col*columnWidth;
